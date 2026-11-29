@@ -8,10 +8,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 STUBS = {
     "gg/vape/module/Mod.java": "package gg.vape.module; public class Mod {}",
-    "gg/vape/wrapper/impl/ForgeVersion.java": "package gg.vape.wrapper.impl; public class ForgeVersion { public static final ForgeVersion MC_26_2=new ForgeVersion(); public boolean modern; public boolean d(){return modern;} }",
-    "gg/vape/wrapper/impl/KeyBinding.java": "package gg.vape.wrapper.impl; public class KeyBinding {}",
-    "gg/vape/wrapper/impl/Minecraft.java": "package gg.vape.wrapper.impl; public class Minecraft { public static Minecraft a_w3_0_S(){return new Minecraft();} public KeyBinding F(){return new KeyBinding();} }",
-    "gg/vape/input/KeyBindingHelper.java": "package gg.vape.input; import gg.vape.wrapper.impl.KeyBinding; public class KeyBindingHelper { public static int presses,releases; public static void updateKeyBinding(KeyBinding k,boolean down,boolean click){if(down)presses++;else releases++;} }",
+    "gg/vape/wrapper/impl/ForgeVersion.java": "package gg.vape.wrapper.impl; public class ForgeVersion { public static final ForgeVersion MC_26_2=new ForgeVersion(),MC_1_20_6=new ForgeVersion(); public boolean modern; public boolean d(){return modern;} }",
+    "gg/vape/wrapper/impl/KeyBinding.java": "package gg.vape.wrapper.impl; public class KeyBinding { public int count; public Object getObject(){return this;} public int V(){return count;} public void onTick(int n){count=n;} }",
+    "gg/vape/wrapper/impl/Minecraft.java": "package gg.vape.wrapper.impl; public class Minecraft { public static final Minecraft INSTANCE=new Minecraft(); public static final KeyBinding KEY=new KeyBinding(); public static boolean gameThread=true; public static Minecraft a_w3_0_S(){return INSTANCE;} public KeyBinding F(){return KEY;} public static boolean isOnGameThread(){return gameThread;} }",
+    "gg/vape/input/KeyBindingHelper.java": "package gg.vape.input; import gg.vape.wrapper.impl.KeyBinding; public class KeyBindingHelper { public static int presses,releases; public static void updateKeyBinding(KeyBinding k,boolean down,boolean click){if(down){presses++;if(click)k.count++;}else releases++;} }",
     "gg/vape/event/impl/SyntheticAttackRequestEvent.java": "package gg.vape.event.impl; import gg.vape.module.Mod; public class SyntheticAttackRequestEvent { public static boolean cancel; public static int fired; public static Runnable onFire; public SyntheticAttackRequestEvent(Mod m){} public boolean fire(){fired++;if(onFire!=null)onFire.run();return cancel;} }",
     "gg/vape/event/impl/EventTickBase.java": """package gg.vape.event.impl; import gg.vape.utils.ThreadBoundExecutor; public class EventTickBase { public static ThreadBoundExecutor PRE_TICK_EXECUTOR=new ThreadBoundExecutor(); }""",
     "gg/vape/Vape.java": """package gg.vape; public class Vape { public static Vape INSTANCE; public static void debugLog(String s){} }""",
@@ -36,6 +36,7 @@ def main():
             path.write_text(text, encoding="utf-8")
             sources.append(str(path))
         sources += [str(ROOT / "src/main/java/gg/vape/input/AttackKeyController.java"),
+                    str(ROOT / "src/main/java/gg/vape/input/AttackClickContext.java"),
                     str(ROOT / "src/main/java/gg/vape/utils/ThreadBoundExecutor.java"),
                     str(ROOT / "src/main/java/gg/vape/module/combat/automace/AutoMaceAttackGate.java"),
                     str(ROOT / "tools/tests/AttackKeyControllerTest.java"),

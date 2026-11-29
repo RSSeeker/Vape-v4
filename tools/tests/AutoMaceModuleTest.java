@@ -1,7 +1,9 @@
+import gg.vape.event.impl.EventClickMouse;
 import gg.vape.event.impl.EventKeyPress;
 import gg.vape.event.impl.EventPostAttack;
 import gg.vape.event.impl.EventPreTick;
 import gg.vape.event.impl.SyntheticAttackRequestEvent;
+import gg.vape.input.AttackClickContext;
 import gg.vape.input.AttackKeyController;
 import gg.vape.input.InputEventDispatcher;
 import gg.vape.module.Mod;
@@ -14,11 +16,14 @@ import gg.vape.utils.AttackCooldownUtil;
 import gg.vape.utils.RotationUtil;
 import gg.vape.utils.TimerUtil;
 import gg.vape.wrapper.impl.*;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Runs production AutoMace handlers with controllable ticks, inputs and attack completions.
  * These stubs do not model Minecraft's mappings, network packets, or server combat rules. */
 public final class AutoMaceModuleTest {
     private static int checks;
+    private static final List<AutoMace> stunModules = new ArrayList<AutoMace>();
 
     private static void check(boolean condition, String message) {
         ++checks;
@@ -26,6 +31,8 @@ public final class AutoMaceModuleTest {
     }
 
     private static void reset() {
+        for (AutoMace module : stunModules) module.onDisable();
+        stunModules.clear();
         Minecraft.player = new EntityPlayerSP();
         Minecraft.world = new WorldClient();
         Minecraft.player.inventory.slots[0] = new ItemStack(new Sword());
@@ -56,6 +63,7 @@ public final class AutoMaceModuleTest {
     private static AutoMace stunModule() {
         AutoMace module = new AutoMace();
         module.stunSlam.value = true;
+        stunModules.add(module);
         return module;
     }
 
@@ -71,7 +79,12 @@ public final class AutoMaceModuleTest {
     }
 
     private static void observed(AutoMace module, Entity target) {
-        module.onPostAttack(new EventPostAttack(target.getObject()));
+        AttackClickContext.enter();
+        try {
+            module.onPostAttack(new EventPostAttack(target.getObject()));
+        } finally {
+            AttackClickContext.exit();
+        }
     }
 
     private static void testStunSlamLifecycle() {
@@ -86,24 +99,29 @@ public final class AutoMaceModuleTest {
                 "swapping to an axe cancels the original action and selects the axe");
         check(AttackKeyController.requests == 1 && AttackKeyController.presses == 0,
                 "the axe action remains queued until the executor runs");
+        observed(module, target);
+        check(AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 1,
+                "a different click cannot authorize a still-pending axe request");
         tick(module);
         check(AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 1,
                 "a pending axe action cannot schedule a follow-up or restore early");
         AttackKeyController.runDeferred();
         check(marked[0] && AttackKeyController.presses == 1,
                 "follow-up marker is visible when the queued axe event is dispatched");
+        EventClickMouse axeClick = new EventClickMouse();
+        module.onClickMouse(axeClick);
+        check(!axeClick.canceled, "the accepted axe click passes input-loop revalidation");
         tick(module);
         check(AttackKeyController.requests == 1, "a synthetic press alone does not authorize the slam");
         EntityOtherPlayerMP replacement = target(7, true);
         observed(module, replacement);
         tick(module);
         check(AttackKeyController.requests == 1, "a different entity with a reused id does not authorize the slam");
+        module.onPostAttack(new EventPostAttack(target.getObject()));
+        check(AttackKeyController.requests == 1, "an unrelated direct controller attack cannot trigger the slam");
         observed(module, target);
-        module.onTick(new EventPreTick());
-        check(AttackKeyController.requests == 1, "an observed axe attack does not slam in its own tick");
-        tick(module);
         check(AttackKeyController.requests == 2 && AttackKeyController.presses == 1
-                && Minecraft.player.inventory.v() == 2, "a later tick queues the mace follow-up");
+                && Minecraft.player.inventory.v() == 2, "the confirmed axe click queues the mace follow-up immediately");
         marked[0] = false;
         AttackKeyController.runDeferred();
         check(marked[0] && AttackKeyController.presses == 2,
@@ -111,7 +129,29 @@ public final class AutoMaceModuleTest {
         tick(module);
         tick(module);
         tick(module);
-        check(Minecraft.player.inventory.v() == 0, "completed slam restores the original slot");
+        check(Minecraft.player.inventory.v() == 2, "an accepted mace key is not yet a completed slam");
+        observed(module, target);
+        check(Minecraft.player.inventory.v() == 0, "the local mace attack immediately restores the original slot");
+    }
+
+    private static void testHeldAxeSlam() {
+        reset();
+        AutoMace module = stunModule();
+        EntityOtherPlayerMP target = target(6, true);
+        hit(target);
+        Minecraft.player.inventory.g(1);
+        check(!attack(module).canceled && AttackKeyController.requests == 0,
+                "the held axe's original click is not replaced");
+        observed(module, target);
+        check(AttackKeyController.requests == 1 && AttackKeyController.presses == 1
+                && Minecraft.player.inventory.v() == 2,
+                "a completed held-axe click immediately presses the mace follow-up");
+        tick(module);
+        tick(module);
+        tick(module);
+        check(Minecraft.player.inventory.v() == 2, "held-axe mode retains the mace while its click is pending");
+        observed(module, target);
+        check(Minecraft.player.inventory.v() == 1, "the held-axe slot is restored as soon as the mace call completes");
     }
 
     private static void testMissingAndRejectedAxe() {
@@ -172,11 +212,34 @@ public final class AutoMaceModuleTest {
         attack(module);
         AttackKeyController.runDeferred();
         tick(module);
-        observed(module, target);
         RotationUtil.smash = false;
-        tick(module);
+        observed(module, target);
         check(AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 0,
                 "smash-only prevents a follow-up once smash readiness is lost");
+    }
+
+    private static void testConsumptionTimeRevalidation() {
+        reset();
+        AutoMace module = stunModule();
+        EntityOtherPlayerMP target = target(17, true);
+        hit(target);
+        attack(module); // the synthetic axe key has been pressed, but not consumed
+        hit(target(18, true));
+        EventClickMouse click = new EventClickMouse();
+        module.onClickMouse(click);
+        check(click.canceled && AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 0,
+                "a changed target cancels an already-pressed axe click before vanilla consumes it");
+
+        reset();
+        module = stunModule();
+        hit(target);
+        attack(module);
+        observed(module, target); // the mace key is pressed inline
+        hit(target(18, true));
+        click = new EventClickMouse();
+        module.onClickMouse(click);
+        check(click.canceled && AttackKeyController.requests == 2 && Minecraft.player.inventory.v() == 0,
+                "a changed target cancels an already-pressed mace follow-up before consumption");
     }
 
     private static void testImmediateCompletion() {
@@ -362,6 +425,7 @@ public final class AutoMaceModuleTest {
         ordinarySwap.onSyntheticAttack(ordinary);
         check(ordinary.isCanceled(), "HitSwap would intercept an ordinary synthetic action in this setup");
         ordinarySwap.onDisable();
+        AttackKeyController.reset();
 
         AutoMace module = stunModule();
         HitSwap hitSwap = new HitSwap();
@@ -405,6 +469,84 @@ public final class AutoMaceModuleTest {
         check(Minecraft.player.inventory.v() == 0, "the guarded automatic swap restores its original slot");
     }
 
+    private static void testSharedStunOwnership() {
+        reset();
+        EntityOtherPlayerMP target = target(61, true);
+        hit(target);
+        AutoMace auto = stunModule();
+        HitSwap swap = new HitSwap();
+        swap.stunSlam.value = true;
+        AttackKeyController.defer = true;
+        EventKeyPress first = attack(auto);
+        swap.onKeyPress(first);
+        check(first.canceled && AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 1,
+                "AutoMace's owned axe sequence is not replaced by HitSwap");
+        SyntheticAttackRequestEvent extra = new SyntheticAttackRequestEvent(new Mod());
+        auto.onSyntheticAttack(extra);
+        check(extra.isCanceled(), "unrelated synthetic input is suppressed while AutoMace owns the slam");
+        AttackKeyController.runDeferred();
+        observed(auto, target);
+        AttackClickContext.enter();
+        try { swap.onPostAttack(new EventPostAttack(target.getObject())); }
+        finally { AttackClickContext.exit(); }
+        check(AttackKeyController.requests == 2 && Minecraft.player.inventory.v() == 2,
+                "only AutoMace schedules the follow-up for its owned axe event");
+        AttackKeyController.runDeferred();
+        auto.onDisable();
+        swap.onDisable();
+
+        reset();
+        hit(target);
+        auto = stunModule();
+        auto.attack.value = true;
+        swap = new HitSwap();
+        swap.stunSlam.value = true;
+        Minecraft.player.inventory.g(1);
+        AttackKeyController.defer = true;
+        EventKeyPress held = new EventKeyPress();
+        swap.onKeyPress(held);
+        auto.onKeyPress(held);
+        check(!held.canceled && AttackKeyController.requests == 0 && Minecraft.player.inventory.v() == 1,
+                "HitSwap owns the held-axe click without a competing AutoMace swap");
+        AttackClickContext.enter();
+        try {
+            swap.onPostAttack(new EventPostAttack(target.getObject()));
+            auto.onPostAttack(new EventPostAttack(target.getObject()));
+        } finally { AttackClickContext.exit(); }
+        check(AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 2,
+                "HitSwap alone queues the held-axe follow-up");
+        tick(auto);
+        check(AttackKeyController.requests == 1,
+                "AutoMace automatic attack cannot inject while HitSwap owns the sequence");
+        AttackKeyController.runDeferred();
+        check(AttackKeyController.presses == 1, "the owned follow-up remains valid");
+        swap.onDisable();
+        auto.onDisable();
+    }
+
+    private static void testAutomaticStartupAndPhysicalDedup() {
+        reset();
+        AutoMace module = new AutoMace();
+        module.attack.value = true;
+        Minecraft.player.inventory.g(2);
+        hit(target(55, false));
+        tick(module);
+        check(AttackKeyController.requests == 1, "automatic attack starts on the first eligible tick at time zero");
+        module.onDisable();
+
+        reset();
+        module = new AutoMace();
+        module.attack.value = true;
+        Minecraft.player.inventory.g(2);
+        hit(target(56, false));
+        check(!attack(module).canceled, "a held-mace physical click remains intact");
+        tick(module);
+        check(AttackKeyController.requests == 0, "physical attack is not duplicated in its input cycle");
+        tick(module);
+        check(AttackKeyController.requests == 1, "automatic attack resumes without a wall-clock wait");
+        module.onDisable();
+    }
+
     private static void testAutomaticStunSlam() {
         reset();
         AutoMace module = stunModule();
@@ -444,11 +586,10 @@ public final class AutoMaceModuleTest {
         tick(module);
         AttackKeyController.runDeferred();
         tick(module);
-        observed(module, target);
         module.attack.value = false;
-        tick(module);
+        observed(module, target);
         check(AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 0,
-                "automatic slam aborts when its setting is turned off after the axe attempt");
+                "automatic slam aborts when its setting is turned off before the axe completes");
 
         reset();
         module = stunModule();
@@ -489,11 +630,15 @@ public final class AutoMaceModuleTest {
 
     public static void main(String[] args) {
         testStunSlamLifecycle();
+        testHeldAxeSlam();
         testMissingAndRejectedAxe();
+        testConsumptionTimeRevalidation();
         testImmediateCompletion();
         testInvalidationAndRestoration();
         testSyntheticWorldSelection();
         testHitSwapInteroperability();
+        testSharedStunOwnership();
+        testAutomaticStartupAndPhysicalDedup();
         testAutomaticStunSlam();
         System.out.println("AutoMace module: " + checks + " headless integration assertions passed");
     }

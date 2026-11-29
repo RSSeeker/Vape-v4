@@ -32,9 +32,6 @@ public final class AutoMaceAttackGateTest {
     public static void main(String[] args) {
         reset();
         AutoMaceAttackGate gate = new AutoMaceAttackGate();
-        check(!AutoMaceAttackGate.followupReady(false, 11, 10), "a tick alone cannot trigger the slam");
-        check(!AutoMaceAttackGate.followupReady(true, 10, 10), "observed axe attack waits for a later tick");
-        check(AutoMaceAttackGate.followupReady(true, 11, 10), "observed axe attack allows the next-tick follow-up");
         check(!AutoMaceAttackGate.followupExpired(false, 16, 10)
                 && AutoMaceAttackGate.followupExpired(false, 17, 10), "missing axe event eventually times out");
         check(!AutoMaceAttackGate.followupExpired(true, 100, 10), "observed axe event is not an unobserved timeout");

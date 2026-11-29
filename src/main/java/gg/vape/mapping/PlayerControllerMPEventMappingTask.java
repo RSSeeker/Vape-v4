@@ -29,8 +29,11 @@ extends JavassistMappingTask {
         this.c(Vape.INSTANCE.getMappings().hj.L, EventBedBreakerUpdate.class, "");
         if (!U) {
             object = Vape.INSTANCE.getMappings().hj.i;
-            this.c((MappingMethod)object, EventPreAttack.class, "$2");
+            // Insert the post hook first. Otherwise Javassist rewrites the
+            // pre-hook's cancellation return as an attack exit, producing a
+            // false post-attack signal for an attack that never ran.
             this.k((MappingMethod)object, EventPostAttack.class, "$2");
+            this.c((MappingMethod)object, EventPreAttack.class, "$2");
         }
         this.O(Vape.INSTANCE.getMappings().hj.I, EventWindowClick.class, "$0", "null");
     }

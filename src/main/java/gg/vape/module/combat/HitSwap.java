@@ -2,10 +2,13 @@ package gg.vape.module.combat;
 
 import gg.vape.event.EventHandler;
 import gg.vape.event.EventPriority;
+import gg.vape.event.impl.EventClickMouse;
 import gg.vape.event.impl.EventKeyPress;
 import gg.vape.event.impl.EventMouseButton;
+import gg.vape.event.impl.EventPostAttack;
 import gg.vape.event.impl.EventPreTick;
 import gg.vape.event.impl.SyntheticAttackRequestEvent;
+import gg.vape.input.AttackClickContext;
 import gg.vape.input.AttackKeyController;
 import gg.vape.input.InputEventDispatcher;
 import gg.vape.mapping.MappedClasses;
@@ -43,15 +46,13 @@ extends Mod {
     private volatile boolean swapAttackInFlight;
     private int swapAttackOutcome;
     private int queuedAttackTicks;
-    private boolean pendingStunTransition;
+    private volatile boolean awaitingStunAxe;
+    private volatile boolean stunAxePressed;
     public final BooleanValue stunSlam;
     private int tickCounter;
     public final BooleanValue axes;
-    private boolean stunSlamActive = false;
-    private boolean stunSlamSecondPhase = false;
-    private boolean breachSwapPending = false;
+    private volatile boolean stunSlamActive = false;
     public final LimitValue allowedItems;
-    private boolean swapAttackPending = false;
     public final BooleanValue limitToItems = BooleanValue.create(this, "Limit to items", false);
     private volatile boolean swapActive;
     public final BooleanValue smashOnly;
@@ -104,7 +105,7 @@ extends Mod {
             return false;
         }
         int maximumUseDuration = activeItem.getItem().I(activeItem, targetPlayer);
-        return maximumUseDuration - useDuration > 5.0f;
+        return maximumUseDuration - useDuration >= 5.0f;
     }
 
     public boolean hasAlternateAxe() {
@@ -152,7 +153,8 @@ extends Mod {
             this.swapAttackInFlight = false;
             this.swapAttackOutcome = 0;
             this.queuedAttackTicks = 0;
-            this.pendingStunTransition = false;
+            this.awaitingStunAxe = false;
+            this.stunAxePressed = false;
             this.swapActive = false;
             this.originalSlot = -1;
             this.swappedSlot = -1;
@@ -160,17 +162,16 @@ extends Mod {
             this.swapWorldObject = null;
             this.swapTargetObject = null;
             this.tickCounter = 0;
-            this.swapAttackPending = false;
-            this.breachSwapPending = false;
             this.stunSlamActive = false;
-            this.stunSlamSecondPhase = false;
         }
+        AttackKeyController.cancelTrackedSyntheticAttacks(this);
         if (player != null && player.isNotNull() && player.getObject() == restorePlayer && restoreSlot >= 0) {
             InventoryPlayer inventory = player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6();
             // Do not undo a manual slot change made while the swap was pending.
             if (inventory.v() == expectedSlot && restoreSlot != expectedSlot) inventory.g(restoreSlot);
         }
         if (release) AttackKeyController.releaseAttackKey();
+        CombatSwapCoordinator.release(this);
     }
 
     private void releasePendingSwing() {
@@ -182,7 +183,7 @@ extends Mod {
         if (release) AttackKeyController.releaseAttackKey();
     }
 
-    private void queueSwapAttack(boolean firstStunPhase) {
+    private void queueSwapAttack(boolean firstStunPhase, boolean stunFollowup) {
         final long epoch;
         final int slot;
         final Object target;
@@ -198,7 +199,6 @@ extends Mod {
             this.swapAttackInFlight = true;
             this.swapAttackOutcome = 0;
             this.queuedAttackTicks = 0;
-            this.pendingStunTransition = firstStunPhase;
         }
         EntityPlayerSP queuedPlayer = Minecraft.thePlayer();
         if (queuedPlayer.isNull() || queuedPlayer.getObject() != playerObject || slot < 0 || slot >= 9) {
@@ -206,13 +206,14 @@ extends Mod {
             return;
         }
         ItemStack stack = queuedPlayer.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().c(slot);
-        if (stack == null || stack.isNull()) {
+        if (stack == null || stack.isNull() || stack.getItem().isNull()
+                || firstStunPhase && !stack.getItem().isInstance(MappedClasses.YP)) {
             this.finishSwap(queuedPlayer);
             return;
         }
         final Object stackObject = stack.getObject();
         AttackKeyController.releaseAttackKey();
-        AttackKeyController.requestValidatedSyntheticAttack(this, () -> {
+        AttackKeyController.requestTrackedSyntheticAttack(this, () -> {
             synchronized (this.swapRequestLock) {
                 if (epoch != this.swapRequestEpoch || !this.swapActive
                         || slot != this.swappedSlot || target != this.swapTargetObject) return false;
@@ -221,11 +222,29 @@ extends Mod {
             WorldClient world = Minecraft.theWorld();
             if (!this.isEnabled() || player == null || player.isNull() || player.getObject() != playerObject
                     || world.isNull() || world.getObject() != worldObject || Minecraft.currentScreen().isNotNull()
-                    || !InputEventDispatcher.getInstance().getFocusState().isFocused()) return false;
+                    || !gg.vape.module.none.ClientSettings.INSTANCE.isInputEnabled()
+                    || !InputEventDispatcher.getInstance().getFocusState().isFocused()
+                    || (firstStunPhase || stunFollowup) && (!this.stunSlam.getEffectiveValue().booleanValue()
+                        || !this.maces.getEffectiveValue().booleanValue()
+                        || !CombatSwapCoordinator.isOwner(this))) return false;
             InventoryPlayer inventory = player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6();
             if (inventory.v() != slot) return false;
             ItemStack currentStack = inventory.c(slot);
             return currentStack != null && currentStack.isNotNull() && currentStack.getObject() == stackObject
+                    && (!stunFollowup || this.isValidMace(currentStack, this.shouldFilterByEnchant()))
+                    && this.isOriginalTargetUnderCrosshair();
+        }, () -> {
+            if (firstStunPhase || stunFollowup) return this.isStunClickValid();
+            EntityPlayerSP current = Minecraft.thePlayer();
+            WorldClient world = Minecraft.theWorld();
+            if (!this.isEnabled() || !this.swapActive || !CombatSwapCoordinator.isOwner(this)
+                    || current.isNull() || current.getObject() != playerObject || world.isNull()
+                    || world.getObject() != worldObject || Minecraft.currentScreen().isNotNull()
+                    || !gg.vape.module.none.ClientSettings.INSTANCE.isInputEnabled()
+                    || !InputEventDispatcher.getInstance().getFocusState().isFocused()
+                    || current.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().v() != slot) return false;
+            ItemStack held = current.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().c(slot);
+            return held != null && held.isNotNull() && held.getObject() == stackObject
                     && this.isOriginalTargetUnderCrosshair();
         }, pressed -> {
             boolean releaseLate = false;
@@ -235,38 +254,38 @@ extends Mod {
                 } else {
                     this.swingReleasePending = pressed;
                     this.swapAttackOutcome = pressed ? 1 : -1;
+                    if (firstStunPhase) this.stunAxePressed = pressed;
                 }
             }
-            if (releaseLate) AttackKeyController.releaseAttackKey();
+            if (releaseLate) {
+                AttackKeyController.cancelTrackedSyntheticAttacks(this);
+                AttackKeyController.releaseAttackKey();
+            }
         });
     }
 
-    // False means still queued or rejected. A successful completion is the
-    // only event that may advance the stun/slam state machine.
+    // Key acceptance is not an attack: only EventPostAttack advances a slam.
     private boolean settleSwapAttack(EntityPlayerSP player) {
         int outcome;
-        boolean firstStunPhase;
         synchronized (this.swapRequestLock) {
             if (!this.swapAttackInFlight) return true;
             outcome = this.swapAttackOutcome;
             if (outcome == 0) return false;
-            firstStunPhase = this.pendingStunTransition;
             this.swapAttackInFlight = false;
             this.swapAttackOutcome = 0;
             this.queuedAttackTicks = 0;
-            this.pendingStunTransition = false;
         }
         if (outcome < 0) {
             this.finishSwap(player);
             return false;
         }
-        if (firstStunPhase && this.stunSlamActive) this.stunSlamSecondPhase = true;
         return true;
     }
 
     private boolean canHandleAttack() {
         if (Minecraft.thePlayer().isNull() || Minecraft.theWorld().isNull()
                 || Minecraft.currentScreen().isNotNull()
+                || !gg.vape.module.none.ClientSettings.INSTANCE.isInputEnabled()
                 || !InputEventDispatcher.getInstance().getFocusState().isFocused()) {
             return false;
         }
@@ -337,69 +356,114 @@ extends Mod {
         if (this.swapActive) {
             InventoryPlayer inventory = player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6();
             if (Minecraft.currentScreen().isNotNull()
+                    || !gg.vape.module.none.ClientSettings.INSTANCE.isInputEnabled()
                     || !InputEventDispatcher.getInstance().getFocusState().isFocused()
                     || player.getObject() != this.swapPlayerObject || world.getObject() != this.swapWorldObject
                     || inventory.v() != this.swappedSlot
-                    || ((this.breachSwapPending || this.swapAttackPending || this.stunSlamSecondPhase
-                         || this.swapAttackInFlight) && !this.isOriginalTargetUnderCrosshair())) {
+                    || ((this.awaitingStunAxe || this.swapAttackInFlight)
+                        && !this.isOriginalTargetUnderCrosshair())
+                    || this.awaitingStunAxe && (!this.stunSlam.getEffectiveValue().booleanValue()
+                        || !this.isHoldingAxe(player) || !CombatSwapCoordinator.isOwner(this))) {
                 this.finishSwap(player);
                 return;
             }
         }
         if (this.swapAttackInFlight && !this.settleSwapAttack(player)) {
-            // A stalled tick executor must not leave the player's slot swapped
-            // indefinitely. Invalidation also rejects a later queued request.
+            // Invalidate requests that never reach the client tick executor.
             if (this.swapAttackInFlight && ++this.queuedAttackTicks > 4) this.finishSwap(player);
             return;
         }
-        if (this.breachSwapPending && this.swapActive && this.tickCounter >= 1) {
-            int maceSlot = this.findMaceSlot();
-            if (maceSlot == -1) {
-                this.finishSwap(player);
-                return;
-            }
-            player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().g(maceSlot);
-            this.swappedSlot = maceSlot;
-            this.breachSwapPending = false;
-            this.queueSwapAttack(false);
-            this.settleSwapAttack(player);
+        if (this.stunSlamActive) {
+            // Neither an accepted axe nor mace key proves the game attacked.
+            // Keep the selected weapon until the matching local call or timeout.
+            if (++this.tickCounter > 6) this.finishSwap(player);
             return;
         }
-        if (this.swapAttackPending && this.swapActive) {
-            this.swapAttackPending = false;
-            this.queueSwapAttack(this.stunSlamActive);
-            if (this.settleSwapAttack(player)) ++this.tickCounter;
+        if (this.swapActive && this.tickCounter++ > 1) this.finishSwap(player);
+    }
+
+    private boolean isStunClickValid() {
+        if (!this.swapActive || !this.stunSlamActive || !CombatSwapCoordinator.isOwner(this)) return false;
+        EntityPlayerSP player = Minecraft.thePlayer();
+        WorldClient world = Minecraft.theWorld();
+        boolean requestNotPressed;
+        synchronized (this.swapRequestLock) {
+            requestNotPressed = this.swapAttackInFlight && this.swapAttackOutcome <= 0;
+        }
+        boolean invalid = !this.isEnabled() || !this.stunSlam.getEffectiveValue().booleanValue()
+                || !this.maces.getEffectiveValue().booleanValue() || player.isNull() || world.isNull()
+                || player.getObject() != this.swapPlayerObject || world.getObject() != this.swapWorldObject
+                || Minecraft.currentScreen().isNotNull() || !gg.vape.module.none.ClientSettings.INSTANCE.isInputEnabled()
+                || !InputEventDispatcher.getInstance().getFocusState().isFocused()
+                || player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().v() != this.swappedSlot
+                || !this.isOriginalTargetUnderCrosshair() || requestNotPressed
+                || (this.awaitingStunAxe ? !this.isHoldingAxe(player)
+                    : !this.isValidMace(player.getHeldItemHand(), this.shouldFilterByEnchant()));
+        return !invalid;
+    }
+
+    @EventHandler(priority=EventPriority.LOW)
+    public void onClickMouse(EventClickMouse event) {
+        if (!this.swapActive || !this.stunSlamActive || !CombatSwapCoordinator.isOwner(this)) return;
+        if (!this.isStunClickValid()) {
+            event.setCancelled(true);
+            this.finishSwap(Minecraft.thePlayer());
+        }
+    }
+
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void onPostAttack(EventPostAttack event) {
+        if (!this.swapActive || !this.stunSlamActive || !AttackClickContext.isInsideClick()
+                || event.getTarget().isNull() || event.getTarget().getObject() != this.swapTargetObject) return;
+        EntityPlayerSP player = Minecraft.thePlayer();
+        if (!this.awaitingStunAxe) {
+            // Restore immediately after the local mace call, never just after
+            // accepting the synthetic key. The server may still reject a hit.
+            if (!this.settleSwapAttack(player)) return;
+            this.finishSwap(player);
             return;
         }
-        if (this.stunSlamActive && this.swapActive && this.stunSlamSecondPhase && this.tickCounter >= 1) {
-            int maceSlot = this.findMaceSlot();
-            if (maceSlot == -1) {
-                this.finishSwap(player);
-                return;
-            }
-            player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().g(maceSlot);
-            this.swappedSlot = maceSlot;
-            this.stunSlamSecondPhase = false;
-            this.stunSlamActive = false;
-            this.queueSwapAttack(false);
-            this.settleSwapAttack(player);
+        if (!this.stunAxePressed) return;
+        WorldClient world = Minecraft.theWorld();
+        if (!this.isEnabled() || !this.stunSlam.getEffectiveValue().booleanValue()
+                || !CombatSwapCoordinator.isOwner(this) || player.isNull() || world.isNull()
+                || player.getObject() != this.swapPlayerObject || world.getObject() != this.swapWorldObject
+                || Minecraft.currentScreen().isNotNull() || !gg.vape.module.none.ClientSettings.INSTANCE.isInputEnabled()
+                || !InputEventDispatcher.getInstance().getFocusState().isFocused()
+                || player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().v() != this.swappedSlot
+                || !this.isHoldingAxe(player) || !this.isOriginalTargetUnderCrosshair()) {
+            this.finishSwap(player);
             return;
         }
-        if (this.swapActive) {
-            int restoreDelayTicks = this.stunSlamActive || this.stunSlamSecondPhase ? 2 : 1;
-            if (this.tickCounter++ > restoreDelayTicks) {
-                this.finishSwap(player);
-            }
+        // Release the axe press before queueing the mace click. The local
+        // attack call completed, but this does not confirm server shield state.
+        this.releasePendingSwing();
+        if (!this.settleSwapAttack(player)) return;
+        int maceSlot = this.findMaceSlot();
+        if (maceSlot < 0) {
+            this.finishSwap(player);
+            return;
         }
+        player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().g(maceSlot);
+        this.swappedSlot = maceSlot;
+        this.awaitingStunAxe = false;
+        this.tickCounter = 0;
+        this.queueSwapAttack(false, true);
+        this.settleSwapAttack(player);
+    }
+
+    private boolean isHoldingAxe(EntityPlayerSP player) {
+        ItemStack held = player.getHeldItemHand();
+        return held != null && held.isNotNull() && held.getItem().isNotNull()
+                && held.getItem().isInstance(MappedClasses.YP);
     }
 
     private void handleAttack(AttackCancellationAdapter cancellation) {
         if (this.swapActive) {
+            if (CombatSwapCoordinator.isOwner(this)) cancellation.setCancelled(true);
             return;
         }
-        if (!this.canHandleAttack()) {
-            return;
-        }
+        if (CombatSwapCoordinator.isOwnedByOther(this) || !this.canHandleAttack()) return;
         EntityPlayerSP player = Minecraft.thePlayer();
         WorldClient world = Minecraft.theWorld();
         if (player.isNull() || world.isNull()) {
@@ -425,18 +489,22 @@ extends Mod {
                 && heldItem.isNotNull() && heldItem.getItem().isNotNull()
                 && targetPlayer != null && this.isTargetSmashReady(targetPlayer) && maceSlot >= 0) {
             if (heldItem.getItem().isInstance(MappedClasses.YP)) {
+                if (!CombatSwapCoordinator.tryAcquire(this)) return;
                 this.originalSlot = player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().v();
                 this.swappedSlot = this.originalSlot;
                 this.swapPlayerObject = player.getObject();
                 this.swapWorldObject = world.getObject();
                 this.swapTargetObject = target.getObject();
-                this.breachSwapPending = true;
+                this.stunSlamActive = true;
+                this.awaitingStunAxe = true;
+                this.stunAxePressed = true;
                 this.swapActive = true;
                 this.tickCounter = 0;
                 return;
             }
             int axeSlot = this.findAxeSlot();
             if (axeSlot >= 0) {
+                if (!CombatSwapCoordinator.tryAcquire(this)) return;
                 cancellation.setCancelled(true);
                 this.originalSlot = player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().v();
                 this.swappedSlot = axeSlot;
@@ -445,14 +513,17 @@ extends Mod {
                 this.swapTargetObject = target.getObject();
                 player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().g(axeSlot);
                 this.stunSlamActive = true;
+                this.awaitingStunAxe = true;
+                this.stunAxePressed = false;
                 this.swapActive = true;
                 this.tickCounter = 0;
-                this.swapAttackPending = true;
+                this.queueSwapAttack(true, false);
+                this.settleSwapAttack(player);
                 return;
             }
         }
         int weaponSlot = this.findWeaponSlot();
-        if (weaponSlot >= 0) {
+        if (weaponSlot >= 0 && CombatSwapCoordinator.tryAcquire(this)) {
             cancellation.setCancelled(true);
             this.originalSlot = player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().v();
             this.swappedSlot = weaponSlot;
@@ -462,7 +533,8 @@ extends Mod {
             player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().g(weaponSlot);
             this.swapActive = true;
             this.tickCounter = 0;
-            this.swapAttackPending = true;
+            this.queueSwapAttack(false, false);
+            this.settleSwapAttack(player);
         }
     }
 

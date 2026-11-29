@@ -30,11 +30,12 @@ import gg.vape.wrapper.impl.RayTraceResult;
 import gg.vape.wrapper.impl.RayTraceResult_type;
 import java.util.Collections;
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class Triggerbot
 extends Mod {
     public final EntityTargetFilterValue targetFilter = EntityTargetFilterValue.createForModule(this);
-    private final TimerUtil attackTimer;
+    private final AtomicBoolean physicalAttackSinceTick = new AtomicBoolean();
     private volatile boolean waitingForFirstHit = false;
     public final NumberValue earlyHitChance;
     private boolean missAttackPending = false;
@@ -67,6 +68,7 @@ extends Mod {
     @EventHandler
     public void onTick(EventPreTick event) {
         boolean releasedThisTick = this.releasePendingAttack();
+        boolean physicalAttack = this.physicalAttackSinceTick.getAndSet(false);
         if (event.getThePlayer().isNull()) {
             this.resetMouseOverState();
             this.resetSelectState();
@@ -89,8 +91,8 @@ extends Mod {
             return;
         }
 
-        // Track crosshair changes even while the attack timer or cooldown is
-        // blocking a hit. Otherwise a brief miss can retain an old delay.
+        // Track crosshair changes even while a previous input or the game
+        // cooldown blocks a hit, so a brief miss cannot retain an old delay.
         RayTraceResult crosshairHit = RotationManager.INSTANCE.getExtendedReachRayTrace();
         boolean entityHit = crosshairHit != null && crosshairHit.isNotNull()
                 && crosshairHit.getTypeOfHit().equals(RayTraceResult_type.entity());
@@ -105,9 +107,9 @@ extends Mod {
             this.resetMouseOverState();
             this.updateSelectGrace();
         }
-        if (releasedThisTick || this.requestInFlight || !this.attackTimer.hasTimeElapsed(50L)) {
-            return;
-        }
+        // A physical click is already pending for the game to consume. Avoid
+        // a duplicate in that same input cycle, without a wall-clock delay.
+        if (physicalAttack || releasedThisTick || this.requestInFlight) return;
         float cooldownOffset = (float)(-this.extraDelay.getRandomValue()) + this.earlyHitTicks;
         if (validTarget && selectReady && delayReady && this.isAttackReady(cooldownOffset)) {
             this.queueAttack(entity.getObject(), false, cooldownOffset);
@@ -282,6 +284,7 @@ extends Mod {
         this.mouseDown = false;
         this.missAttackPending = false;
         this.earlyHitTicks = 0;
+        this.physicalAttackSinceTick.set(false);
         this.resetMouseOverState();
         this.resetSelectState();
         boolean release;
@@ -305,7 +308,6 @@ extends Mod {
         this.earlyHitChance = NumberValue.create(this, "Early hit chance", "#", "%", 0.0, 0.0, 100.0, 1.0, "Chance to attack earlier than attack is ready");
         this.limitToItems = BooleanValue.create(this, "Limit to items", false, "Trigger functions only while holding selected items");
         this.allowedItems = LimitValue.create(this, "trigger-alloweditems", "Allowed Items", LimitValue.ALLOW_LIST_COLOR, Collections.emptyList());
-        this.attackTimer = new TimerUtil();
         this.mouseOverTimer = new TimerUtil();
         this.selectTimer = new TimerUtil();
         this.random = new Random();
@@ -341,6 +343,7 @@ extends Mod {
             return;
         }
         this.handleInput(event.isDown(), event);
+        if (event.isDown() && !event.isCanceled()) this.physicalAttackSinceTick.set(true);
     }
 
     @EventHandler
@@ -352,6 +355,7 @@ extends Mod {
             return;
         }
         this.handleInput(event.getButtonState(), event);
+        if (event.getButtonState() && !event.isCanceled()) this.physicalAttackSinceTick.set(true);
     }
 
 
@@ -370,7 +374,6 @@ extends Mod {
             return;
         }
         if (pressed) {
-            this.attackTimer.reset();
             int earlyHitPercent = (int)((Double)this.earlyHitChance.getValue()).doubleValue();
             this.earlyHitTicks = earlyHitPercent > 0 && this.random.nextInt(100) < earlyHitPercent
                     ? 2 + this.random.nextInt(2) : 0;

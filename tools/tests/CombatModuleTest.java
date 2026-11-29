@@ -1,8 +1,11 @@
 import gg.vape.Vape;
 import gg.vape.config.ClientSettings;
+import gg.vape.event.impl.EventClickMouse;
 import gg.vape.event.impl.EventKeyPress;
 import gg.vape.event.impl.EventMouseButton;
+import gg.vape.event.impl.EventPostAttack;
 import gg.vape.event.impl.EventPreTick;
+import gg.vape.input.AttackClickContext;
 import gg.vape.input.AttackKeyController;
 import gg.vape.input.InputEventDispatcher;
 import gg.vape.module.combat.HitSwap;
@@ -14,10 +17,13 @@ import gg.vape.utils.TimerUtil;
 import gg.vape.value.RandomValue;
 import gg.vape.wrapper.impl.*;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Exercises actual module event handlers; these stubs do not model the game or server. */
 public final class CombatModuleTest {
     private static int checks;
+    private static final List<HitSwap> swaps = new ArrayList<HitSwap>();
     private static void check(boolean value, String message) {
         checks++;
         if (!value) throw new AssertionError(message);
@@ -41,6 +47,9 @@ public final class CombatModuleTest {
         RotationManager.INSTANCE.hit = new RayTraceResult(RayTraceResult_type.block(), null);
     }
     private static void reset() {
+        for (HitSwap swap : swaps) swap.onDisable();
+        swaps.clear();
+        gg.vape.module.none.ClientSettings.INSTANCE.inputEnabled = true;
         Minecraft.player = new EntityPlayerSP();
         Minecraft.world = new WorldClient();
         Minecraft.player.present = true;
@@ -83,10 +92,10 @@ public final class CombatModuleTest {
                 "mouse-over starts tracking while cooldown blocks attacks");
         TimerUtil.now = 120;
         block();
-        bot.onKeyPress(new EventKeyPress()); // reset the physical-attack gate
+        bot.onKeyPress(new EventKeyPress()); // note the physical input cycle
         bot.onTick(new EventPreTick());
         check(field(Triggerbot.class, "mouseOverTargetId").getInt(bot) == -1,
-                "block hit clears mouse-over even during the 50ms attack gate");
+                "block hit clears mouse-over even during a physical input cycle");
         TimerUtil.now = 130;
         hit(target);
         bot.onTick(new EventPreTick());
@@ -102,6 +111,32 @@ public final class CombatModuleTest {
         bot.onTick(new EventPreTick());
         check(field(Triggerbot.class, "mouseOverTargetId").getInt(bot) == -1, "focus loss resets mouse-over");
         check(AttackKeyController.releases >= 2, "pending synthetic key is released even when focus is lost");
+    }
+
+    private static void testTriggerStartupAndPhysicalDedup() {
+        reset();
+        EntityOtherPlayerMP target = player(50, false);
+        hit(target);
+        Triggerbot bot = new Triggerbot();
+        bot.onTick(new EventPreTick());
+        check(AttackKeyController.requests == 1, "Triggerbot acts on its first eligible tick at time zero");
+
+        reset();
+        hit(target);
+        bot = new Triggerbot();
+        bot.requireMouseDown.value = true;
+        check(!activate(bot).canceled, "a ready physical activation is allowed");
+        bot.onTick(new EventPreTick());
+        check(AttackKeyController.requests == 0, "physical activation is not duplicated in its input cycle");
+        bot.onTick(new EventPreTick());
+        check(AttackKeyController.requests == 1, "no fixed wall-clock wait remains after the physical cycle");
+
+        reset();
+        bot = activationBot();
+        check(activate(bot).canceled, "ignored activation on a miss is canceled");
+        hit(target);
+        bot.onTick(new EventPreTick());
+        check(AttackKeyController.requests == 1, "a canceled activation does not delay the first valid target");
     }
 
     private static void testTriggerActivation() {
@@ -137,7 +172,9 @@ public final class CombatModuleTest {
         Minecraft.player.inventory.slots[1] = new ItemStack(new Axe());
         Minecraft.player.inventory.slots[2] = new ItemStack(new Mace());
         RotationUtil.smash = true;
-        return new HitSwap();
+        HitSwap swap = new HitSwap();
+        swaps.add(swap);
+        return swap;
     }
     private static EventKeyPress begin(HitSwap swap) {
         EventKeyPress event = new EventKeyPress();
@@ -166,23 +203,29 @@ public final class CombatModuleTest {
         EntityOtherPlayerMP second = player(2, false);
         HitSwap swap = configuredSwap();
         hit(first);
-        check(begin(swap).canceled && Minecraft.player.inventory.v() == 2, "swap selects an alternate mace");
+        AttackKeyController.defer = true;
+        check(begin(swap).canceled && Minecraft.player.inventory.v() == 2 && AttackKeyController.requests == 1,
+                "swap immediately queues an alternate-mace click");
         hit(second);
+        AttackKeyController.runDeferred();
         swap.onTick(new EventPreTick());
-        check(AttackKeyController.requests == 0 && Minecraft.player.inventory.v() == 0,
-                "changed crosshair aborts pending hit and restores original slot");
+        check(AttackKeyController.presses == 0 && Minecraft.player.inventory.v() == 0,
+                "changed crosshair aborts the queued hit and restores the original slot");
 
+        AttackKeyController.reset();
+        AttackKeyController.defer = true;
         hit(first);
         begin(swap);
         Minecraft.player.inventory.g(8);
+        AttackKeyController.runDeferred();
         swap.onTick(new EventPreTick());
-        check(AttackKeyController.requests == 0 && Minecraft.player.inventory.v() == 8,
+        check(AttackKeyController.presses == 0 && Minecraft.player.inventory.v() == 8,
                 "manual slot change is neither attacked with nor overwritten");
 
         Minecraft.player.inventory.g(0);
-        begin(swap);
+        AttackKeyController.reset();
         AttackKeyController.accept = false;
-        swap.onTick(new EventPreTick());
+        begin(swap);
         check(AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 0,
                 "canceled synthetic request immediately restores the original slot");
         check(!field(HitSwap.class, "swingReleasePending").getBoolean(swap),
@@ -190,9 +233,9 @@ public final class CombatModuleTest {
 
         AttackKeyController.reset();
         begin(swap);
+        check(AttackKeyController.requests == 1 && AttackKeyController.presses == 1
+                && Minecraft.player.inventory.v() == 2, "unchanged target permits an immediate synthetic hit");
         swap.onTick(new EventPreTick());
-        check(AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 2,
-                "unchanged target permits the delayed synthetic hit");
         swap.onTick(new EventPreTick());
         swap.onTick(new EventPreTick());
         check(Minecraft.player.inventory.v() == 0, "completed swap restores original slot");
@@ -200,12 +243,14 @@ public final class CombatModuleTest {
         begin(swap);
         swap.onDisable();
         check(Minecraft.player.inventory.v() == 0, "disable restores an active swap");
+        AttackKeyController.reset();
+        AttackKeyController.defer = true;
         begin(swap);
         InputEventDispatcher.getInstance().focus.focused = false;
-        int requests = AttackKeyController.requests;
+        AttackKeyController.runDeferred();
         swap.onTick(new EventPreTick());
-        check(AttackKeyController.requests == requests && Minecraft.player.inventory.v() == 0,
-                "focus loss aborts a delayed hit");
+        check(AttackKeyController.presses == 0 && Minecraft.player.inventory.v() == 0,
+                "focus loss aborts a queued hit");
     }
 
     private static void testHitSwapShieldTarget() throws Exception {
@@ -223,15 +268,161 @@ public final class CombatModuleTest {
         swap.onDisable();
         AttackKeyController.reset();
         hit(decoy);
+        AttackKeyController.defer = true;
         begin(swap);
         check(field(HitSwap.class, "stunSlamActive").getBoolean(swap)
                 && Minecraft.player.inventory.v() == 1,
                 "shielded crosshair target selects axe stun phase");
         AttackKeyController.accept = false;
+        AttackKeyController.runDeferred();
         swap.onTick(new EventPreTick());
         swap.onTick(new EventPreTick());
         check(AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 0,
                 "canceled axe phase cannot schedule a follow-up slam");
+    }
+
+    private static void observed(HitSwap swap, Entity target) {
+        AttackClickContext.enter();
+        try {
+            swap.onPostAttack(new EventPostAttack(target.getObject()));
+        } finally {
+            AttackClickContext.exit();
+        }
+    }
+
+    private static void testHitSwapStunSlam() {
+        reset();
+        HitSwap swap = configuredSwap();
+        swap.stunSlam.value = true;
+        EntityOtherPlayerMP target = player(71, true);
+        hit(target);
+        AttackKeyController.defer = true;
+        check(begin(swap).canceled && AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 1,
+                "stun immediately queues an axe click after selecting the axe");
+        observed(swap, target);
+        check(AttackKeyController.requests == 1, "a queued but unpressed axe cannot authorize a slam");
+        AttackKeyController.runDeferred();
+        EventClickMouse initialClick = new EventClickMouse();
+        swap.onClickMouse(initialClick);
+        check(!initialClick.canceled, "the accepted axe click passes input-loop revalidation");
+        swap.onPostAttack(new EventPostAttack(target.getObject()));
+        check(AttackKeyController.requests == 1, "an unrelated direct controller attack does not trigger the slam");
+        observed(swap, player(71, true));
+        check(AttackKeyController.requests == 1, "a different entity with a reused ID does not trigger the slam");
+        observed(swap, target);
+        check(AttackKeyController.requests == 2 && Minecraft.player.inventory.v() == 2,
+                "a completed same-target axe click immediately queues the mace follow-up");
+        AttackKeyController.runDeferred();
+        check(AttackKeyController.presses == 2, "both validated clicks were pressed");
+        for (int i = 0; i < 3; ++i) swap.onTick(new EventPreTick());
+        check(Minecraft.player.inventory.v() == 2, "accepted mace key remains selected until the local attack");
+        observed(swap, target);
+        check(Minecraft.player.inventory.v() == 0, "local mace attack immediately restores the starting slot");
+
+        reset();
+        swap = configuredSwap();
+        swap.stunSlam.value = true;
+        hit(target);
+        Minecraft.player.inventory.g(1);
+        check(!begin(swap).canceled && AttackKeyController.requests == 0,
+                "already holding an axe leaves the original click intact");
+        observed(swap, target);
+        check(AttackKeyController.requests == 1 && AttackKeyController.presses == 1
+                && Minecraft.player.inventory.v() == 2, "held-axe mode follows up immediately after the axe event");
+        for (int i = 0; i < 3; ++i) swap.onTick(new EventPreTick());
+        check(Minecraft.player.inventory.v() == 2, "held-axe mode keeps the mace for its pending click");
+        observed(swap, target);
+        check(Minecraft.player.inventory.v() == 1, "held-axe mode restores as soon as the mace call finishes");
+
+        reset();
+        swap = configuredSwap();
+        swap.stunSlam.value = true;
+        hit(target);
+        Minecraft.player.inventory.g(1);
+        begin(swap);
+        for (int i = 0; i < 7; ++i) swap.onTick(new EventPreTick());
+        check(AttackKeyController.requests == 0 && Minecraft.player.inventory.v() == 1,
+                "missing or canceled held-axe clicks time out without a slam");
+
+        reset();
+        swap = configuredSwap();
+        swap.stunSlam.value = true;
+        hit(target);
+        begin(swap);
+        for (int i = 0; i < 7; ++i) swap.onTick(new EventPreTick());
+        check(AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 0,
+                "an accepted press without a local axe attack times out and restores");
+
+        reset();
+        swap = configuredSwap();
+        swap.stunSlam.value = true;
+        hit(target);
+        begin(swap);
+        hit(player(72, true));
+        observed(swap, target);
+        check(AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 0,
+                "target changes before the axe event abort the follow-up");
+
+        reset();
+        swap = configuredSwap();
+        swap.stunSlam.value = true;
+        hit(target);
+        begin(swap); // accepted, but not consumed by Minecraft yet
+        hit(player(72, true));
+        EventClickMouse changedClick = new EventClickMouse();
+        swap.onClickMouse(changedClick);
+        check(changedClick.canceled && Minecraft.player.inventory.v() == 0,
+                "changed target cancels even an already-pressed but unconsumed axe click");
+
+        reset();
+        swap = configuredSwap();
+        swap.stunSlam.value = true;
+        hit(target);
+        begin(swap);
+        observed(swap, target); // follow-up pressed inline
+        hit(player(72, true));
+        changedClick = new EventClickMouse();
+        swap.onClickMouse(changedClick);
+        check(changedClick.canceled && Minecraft.player.inventory.v() == 0,
+                "changed target cancels an already-pressed but unconsumed mace follow-up");
+
+        reset();
+        swap = configuredSwap();
+        swap.stunSlam.value = true;
+        hit(target);
+        begin(swap);
+        Minecraft.player.inventory.g(8);
+        observed(swap, target);
+        check(AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 8,
+                "a manual slot change is preserved instead of issuing a slam");
+
+        reset();
+        swap = configuredSwap();
+        swap.stunSlam.value = true;
+        hit(target);
+        AttackKeyController.defer = true;
+        begin(swap);
+        AttackKeyController.runDeferred();
+        observed(swap, target);
+        RotationUtil.smash = false;
+        AttackKeyController.runDeferred();
+        swap.onTick(new EventPreTick());
+        check(AttackKeyController.requests == 2 && AttackKeyController.presses == 1
+                && Minecraft.player.inventory.v() == 0, "a queued follow-up rechecks smash readiness");
+
+        reset();
+        swap = configuredSwap();
+        swap.stunSlam.value = true;
+        hit(target);
+        AttackKeyController.defer = true;
+        begin(swap);
+        AttackKeyController.runDeferred();
+        observed(swap, target);
+        swap.stunSlam.value = false;
+        AttackKeyController.runDeferred();
+        swap.onTick(new EventPreTick());
+        check(AttackKeyController.presses == 1 && Minecraft.player.inventory.v() == 0,
+                "disabling stun invalidates a queued follow-up");
     }
 
     private static void testDeferredHitSwap() throws Exception {
@@ -432,9 +623,11 @@ public final class CombatModuleTest {
         testHitSwapWorldAndInventoryChanges();
         testDeferredTriggerbot();
         testTriggerTracking();
+        testTriggerStartupAndPhysicalDedup();
         testTriggerActivation();
         testHitSwapTargetsAndRestoration();
         testHitSwapShieldTarget();
+        testHitSwapStunSlam();
         System.out.println("Combat modules: " + checks + " headless integration assertions passed");
     }
 }

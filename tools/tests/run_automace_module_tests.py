@@ -55,6 +55,8 @@ def main():
     args = parser.parse_args()
     production = ["src/main/java/gg/vape/module/combat/AutoMace.java",
                   "src/main/java/gg/vape/module/combat/HitSwap.java",
+                  "src/main/java/gg/vape/module/combat/CombatSwapCoordinator.java",
+                  "src/main/java/gg/vape/input/AttackClickContext.java",
                   "src/main/java/gg/vape/module/combat/automace/AutoMaceAttackGate.java",
                   "src/main/java/gg/vape/module/combat/automace/AimSelectionRules.java",
                   "tools/tests/AutoMaceModuleTest.java"]

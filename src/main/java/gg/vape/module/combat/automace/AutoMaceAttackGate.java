@@ -8,11 +8,6 @@ public final class AutoMaceAttackGate {
     private boolean releasePending;
     private int outcome;
 
-    /** A locally observed axe attack must precede a later-tick slam. */
-    public static boolean followupReady(boolean axeObserved, int currentTick, int attackTick) {
-        return axeObserved && currentTick > attackTick;
-    }
-
     /** Do not hold the swapped axe forever if no local post-attack event arrives. */
     public static boolean followupExpired(boolean axeObserved, int currentTick, int attackTick) {
         return !axeObserved && (long)currentTick - (long)attackTick > 6L;
@@ -33,6 +28,10 @@ public final class AutoMaceAttackGate {
 
     public synchronized boolean isPending() {
         return this.pending;
+    }
+
+    public synchronized boolean isRejected() {
+        return !this.pending && this.outcome < 0;
     }
 
     public synchronized boolean isBusy() {

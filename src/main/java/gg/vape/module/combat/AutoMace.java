@@ -3,11 +3,13 @@ package gg.vape.module.combat;
 import gg.vape.Vape;
 import gg.vape.event.EventHandler;
 import gg.vape.event.EventPriority;
+import gg.vape.event.impl.EventClickMouse;
 import gg.vape.event.impl.EventKeyPress;
 import gg.vape.event.impl.EventMouseButton;
 import gg.vape.event.impl.EventPostAttack;
 import gg.vape.event.impl.EventPreTick;
 import gg.vape.event.impl.SyntheticAttackRequestEvent;
+import gg.vape.input.AttackClickContext;
 import gg.vape.input.AttackKeyController;
 import gg.vape.input.InputEventDispatcher;
 import gg.vape.mapping.MappedClasses;
@@ -33,7 +35,6 @@ import gg.vape.unmap.ModeOption;
 import gg.vape.utils.AttackCooldownUtil;
 import gg.vape.utils.ItemStackScoreUtil;
 import gg.vape.utils.RotationUtil;
-import gg.vape.utils.TimerUtil;
 import gg.vape.value.BooleanValue;
 import gg.vape.value.EntityTargetFilterValue;
 import gg.vape.value.LimitValue;
@@ -59,6 +60,7 @@ import gg.vape.wrapper.impl.WorldClient;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class AutoMace extends Mod {
     private static final int MODULE_ID = -16732037;
@@ -104,7 +106,7 @@ public class AutoMace extends Mod {
     public final BooleanValue limitToItems;
     public final LimitValue allowedItems;
 
-    private final TimerUtil inputTimer = new TimerUtil();
+    private final AtomicBoolean attackInputSinceTick = new AtomicBoolean();
     private final RotationControlClaim rotationClaim = SharedModuleControlClaims.rotation;
     private AutoMaceRotationController rotationController;
     private BlockPlacementGraph movementSnapshot;
@@ -186,21 +188,17 @@ public class AutoMace extends Mod {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onKeyPress(EventKeyPress event) {
-        if (event.isKeybinding(Minecraft.gameSettings().F()) && event.isDown()) {
-            this.inputTimer.reset();
-            if (!event.isCanceled()) {
-                this.handleAttack(new PhysicalAttackCancellationAdapter(event), false);
-            }
+        if (event.isKeybinding(Minecraft.gameSettings().F()) && event.isDown() && !event.isCanceled()) {
+            this.attackInputSinceTick.set(true);
+            this.handleAttack(new PhysicalAttackCancellationAdapter(event), false);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onMouseButton(EventMouseButton event) {
-        if (event.isKeybinding(Minecraft.gameSettings().F()) && event.isDown()) {
-            this.inputTimer.reset();
-            if (!event.isCanceled()) {
-                this.handleAttack(new PhysicalAttackCancellationAdapter(event), false);
-            }
+        if (event.isKeybinding(Minecraft.gameSettings().F()) && event.isDown() && !event.isCanceled()) {
+            this.attackInputSinceTick.set(true);
+            this.handleAttack(new PhysicalAttackCancellationAdapter(event), false);
         }
     }
 
@@ -210,38 +208,87 @@ public class AutoMace extends Mod {
         if (source == this || source instanceof HitSwap || source instanceof ShieldBreaker) {
             return;
         }
-        this.inputTimer.reset();
         if (!event.isCanceled()) {
+            this.attackInputSinceTick.set(true);
             this.handleAttack(new SyntheticAttackCancellationAdapter(event), false);
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGH)
+    private boolean isStunClickValid() {
+        if (!this.weaponSwapActive || this.stunSlamTargetObject == null
+                || !CombatSwapCoordinator.isOwner(this)) return false;
+        EntityPlayerSP player = Minecraft.thePlayer();
+        WorldClient world = Minecraft.theWorld();
+        boolean invalid = !this.isEnabled() || !this.stunSlam.getEffectiveValue().booleanValue()
+                || player.isNull() || world.isNull() || player.getObject() != this.weaponPlayerObject
+                || world.getObject() != this.weaponWorldObject || Minecraft.currentScreen().isNotNull()
+                || !ClientSettings.INSTANCE.isInputEnabled()
+                || !InputEventDispatcher.getInstance().getFocusState().isFocused()
+                || player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().v() != this.weaponSlot
+                || !this.isCrosshairTarget(this.stunSlamTargetObject)
+                || this.attackGate.isPending() || this.attackGate.isRejected()
+                || this.stunSlamAutomatic && (!this.attack.getEffectiveValue().booleanValue() || !this.isFalling(player))
+                || (this.stunSlamFollowupPending ? !this.isHoldingAxe(player)
+                    : !this.isValidMaceSlot(player, this.weaponSlot)
+                      || this.smashOnly.getEffectiveValue().booleanValue() && !RotationUtil.u(player));
+        return !invalid;
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onClickMouse(EventClickMouse event) {
+        if (!this.weaponSwapActive || this.stunSlamTargetObject == null
+                || !CombatSwapCoordinator.isOwner(this)) return;
+        if (!this.isStunClickValid()) {
+            event.setCancelled(true);
+            this.abortWeaponSwap(Minecraft.thePlayer());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onPostAttack(EventPostAttack event) {
-        if (!this.weaponSwapActive || !this.stunSlamFollowupPending || this.stunSlamAxeObserved
+        if (!this.weaponSwapActive || this.stunSlamTargetObject == null
+                || !AttackClickContext.isInsideClick() || this.attackGate.isPending()
                 || event.getTarget().isNull() || event.getTarget().getObject() != this.stunSlamTargetObject) {
             return;
         }
         EntityPlayerSP player = Minecraft.thePlayer();
-        WorldClient world = Minecraft.theWorld();
-        if (player.isNull() || player.getObject() != this.weaponPlayerObject || world.isNull()
-                || world.getObject() != this.weaponWorldObject
-                || player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().v() != this.weaponSlot
-                || !this.isHoldingAxe(player)) {
+        if (!this.stunSlamFollowupPending) {
+            // The mace controller call has finished. Restore immediately, not
+            // merely because the key was accepted or an arbitrary tick elapsed.
             this.abortWeaponSwap(player);
             return;
         }
-        // A local post-attack event confirms the axe action was attempted;
-        // it is not proof of a server-side hit or shield break. Anchor the
-        // follow-up to this event's tick, not the time the request was queued.
+        if (this.stunSlamAxeObserved) return;
+        WorldClient world = Minecraft.theWorld();
+        if (!this.isEnabled() || !this.stunSlam.getEffectiveValue().booleanValue()
+                || player.isNull() || player.getObject() != this.weaponPlayerObject || world.isNull()
+                || world.getObject() != this.weaponWorldObject || Minecraft.currentScreen().isNotNull()
+                || !ClientSettings.INSTANCE.isInputEnabled()
+                || !InputEventDispatcher.getInstance().getFocusState().isFocused()
+                || player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().v() != this.weaponSlot
+                || !this.isHoldingAxe(player) || !this.isCrosshairTarget(this.stunSlamTargetObject)
+                || this.stunSlamAutomatic && (!this.attack.getEffectiveValue().booleanValue() || !this.isFalling(player))) {
+            this.abortWeaponSwap(player);
+            return;
+        }
+        // A completed local axe call is not proof of a server-side shield
+        // break. It does let us queue the revalidated mace click immediately;
+        // Minecraft's attack-key loop may consume it in this same game tick.
+        if (this.attackGate.takeRelease()) AttackKeyController.releaseAttackKey();
+        if (this.attackGate.takeOutcome() < 0) {
+            this.abortWeaponSwap(player);
+            return;
+        }
         this.originalAttackTick = player.l();
         this.stunSlamAxeObserved = true;
+        this.completeStunSlamFollowup(player);
     }
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onTick(EventPreTick event) {
         EntityPlayerSP player = event.getThePlayer();
         WorldClient world = event.getWorld();
+        boolean otherAttackInput = this.attackInputSinceTick.getAndSet(false);
         boolean releasedAttackThisTick = this.attackGate.takeRelease();
         if (releasedAttackThisTick) AttackKeyController.releaseAttackKey();
         int attackOutcome = this.attackGate.takeOutcome();
@@ -290,7 +337,7 @@ public class AutoMace extends Mod {
                 this.abortWeaponSwap(player);
                 return;
             }
-            if (!AutoMaceAttackGate.followupReady(this.stunSlamAxeObserved, player.l(), this.originalAttackTick)) return;
+            if (!this.stunSlamAxeObserved) return;
             if (!this.isCrosshairTarget(this.stunSlamTargetObject)) {
                 this.abortWeaponSwap(player);
                 return;
@@ -299,19 +346,30 @@ public class AutoMace extends Mod {
             return;
         }
 
+        if (this.weaponSwapActive && this.stunSlamTargetObject != null) {
+            // A pressed mace key is still pending until the local controller
+            // attack runs. Bound the wait in case the click is canceled/missed.
+            if (++this.weaponSwapTicks > 6) this.abortWeaponSwap(player);
+            return;
+        }
         if (this.weaponSwapActive && this.weaponSwapTicks++ > 1) {
             this.abortWeaponSwap(player);
         }
 
-        if (!releasedAttackThisTick && !elytraBusy) {
+        // Do not enqueue a second automatic click in the same input cycle as
+        // another attack, but do not impose an extra millisecond cooldown.
+        if (!otherAttackInput && !releasedAttackThisTick && !elytraBusy) {
             this.updateAutoAttack(player);
         }
     }
 
     private void handleAttack(AttackCancellationAdapter cancellation, boolean automatic) {
-        if (!this.isEnabled() || this.weaponSwapActive || this.attackGate.isBusy() || !this.canOperate()) {
+        if (this.weaponSwapActive) {
+            if (CombatSwapCoordinator.isOwner(this)) cancellation.setCancelled(true);
             return;
         }
+        if (!this.isEnabled() || CombatSwapCoordinator.isOwnedByOther(this)
+                || this.attackGate.isBusy() || !this.canOperate()) return;
         EntityPlayerSP player = Minecraft.thePlayer();
         if (player.isNull() || player.Y$src$Z$154rldp() || player.l$src$Z$1io4duf()) {
             return;
@@ -327,11 +385,14 @@ public class AutoMace extends Mod {
                 return;
             }
             if (this.isHoldingAxe(player)) {
-                this.beginStunSlam(player, selectedMaceSlot, target.getObject(), automatic);
+                if (CombatSwapCoordinator.tryAcquire(this)) {
+                    this.beginStunSlam(player, selectedMaceSlot, target.getObject(), automatic);
+                }
                 return;
             }
             int axeSlot = this.findAxeSlot(inventory);
             if (axeSlot >= 0) {
+                if (!CombatSwapCoordinator.tryAcquire(this)) return;
                 cancellation.setCancelled(true);
                 this.originalSlot = inventory.v();
                 inventory.g(axeSlot);
@@ -353,7 +414,7 @@ public class AutoMace extends Mod {
         }
 
         int selectedMaceSlot = this.findBestMaceSlot(target, true);
-        if (selectedMaceSlot < 0) {
+        if (selectedMaceSlot < 0 || !CombatSwapCoordinator.tryAcquire(this)) {
             return;
         }
         this.originalSlot = inventory.v();
@@ -396,9 +457,11 @@ public class AutoMace extends Mod {
             return;
         }
         this.stunSlamFollowupPending = false;
+        this.weaponSwapTicks = 0;
         this.maceSlot = -1;
         this.originalAttackTick = -1;
-        this.stunSlamTargetObject = null;
+        // Keep the target until restoration so the queued mace click can be
+        // checked again when Minecraft actually consumes it.
     }
 
     private boolean isValidMaceSlot(EntityPlayerSP player, int slot) {
@@ -410,8 +473,9 @@ public class AutoMace extends Mod {
 
     private void updateAutoAttack(EntityPlayerSP player) {
         if (!this.attack.getEffectiveValue().booleanValue() || this.weaponSwapActive || this.attackGate.isBusy()
-                || player.l$src$Z$1io4duf() || player.Y$src$Z$154rldp() || !this.isFalling(player)
-                || !this.inputTimer.hasTimeElapsed(50L) || !this.canUseAttackInput()) {
+                || CombatSwapCoordinator.isOwnedByOther(this)
+                || player.l$src$Z$1io4duf() || player.Y$src$Z$154rldp() || !this.canUseAttackInput()
+                || !this.isFalling(player)) {
             return;
         }
 
@@ -1347,7 +1411,7 @@ public class AutoMace extends Mod {
         final long ticket = this.attackGate.begin(guardOwnedSwap);
         if (ticket < 0L) return false;
         this.queuedAttackTicks = 0;
-        AttackKeyController.requestValidatedSyntheticAttack(this, () -> {
+        AttackKeyController.requestTrackedSyntheticAttack(this, () -> {
             if (!this.attackGate.isCurrent(ticket) || !this.isEnabled()
                     || Minecraft.currentScreen().isNotNull() || !ClientSettings.INSTANCE.isInputEnabled()
                     || !InputEventDispatcher.getInstance().getFocusState().isFocused()) return false;
@@ -1368,8 +1432,28 @@ public class AutoMace extends Mod {
             if (automatic && (!this.attack.getEffectiveValue().booleanValue() || !this.isFalling(current))) return false;
             EntityLivingBase currentTarget = this.getCrosshairTarget();
             return currentTarget != null && currentTarget.getObject() == expectedTarget;
-        }, pressed -> {
-            if (this.attackGate.complete(ticket, pressed)) AttackKeyController.releaseAttackKey();
+        }, guardOwnedSwap ? () -> {
+            if (this.stunSlamTargetObject != null) return this.isStunClickValid();
+            EntityPlayerSP current = Minecraft.thePlayer();
+            WorldClient currentWorld = Minecraft.theWorld();
+            if (!this.isEnabled() || !this.weaponSwapActive || !CombatSwapCoordinator.isOwner(this)
+                    || current.isNull() || current.getObject() != expectedPlayer
+                    || currentWorld.isNull() || currentWorld.getObject() != expectedWorld
+                    || Minecraft.currentScreen().isNotNull() || !ClientSettings.INSTANCE.isInputEnabled()
+                    || !InputEventDispatcher.getInstance().getFocusState().isFocused()
+                    || current.l$src$Z$1io4duf() || current.Y$src$Z$154rldp()
+                    || current.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().v() != expectedSlot) return false;
+            ItemStack held = current.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().c(expectedSlot);
+            EntityLivingBase hit = this.getCrosshairTarget();
+            return held != null && held.isNotNull() && held.getObject() == expectedStack
+                    && (!automatic || this.attack.getEffectiveValue().booleanValue() && this.isFalling(current))
+                    && (!this.isMace(held) || !this.smashOnly.getEffectiveValue().booleanValue() || RotationUtil.u(current))
+                    && hit != null && hit.getObject() == expectedTarget;
+        } : null, pressed -> {
+            if (this.attackGate.complete(ticket, pressed)) {
+                AttackKeyController.cancelTrackedSyntheticAttacks(this);
+                AttackKeyController.releaseAttackKey();
+            }
         });
         // This means accepted for execution, not that the attack has fired.
         return true;
@@ -1394,7 +1478,9 @@ public class AutoMace extends Mod {
     }
 
     private void abortWeaponSwap(EntityPlayerSP player) {
-        if (this.attackGate.cancel()) AttackKeyController.releaseAttackKey();
+        boolean release = this.attackGate.cancel();
+        AttackKeyController.cancelTrackedSyntheticAttacks(this);
+        if (release) AttackKeyController.releaseAttackKey();
         this.queuedAttackTicks = 0;
         if (player.isNotNull() && player.getObject() == this.weaponPlayerObject && this.originalSlot != -1) {
             InventoryPlayer inventory = player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6();
@@ -1404,6 +1490,7 @@ public class AutoMace extends Mod {
         }
         this.originalSlot = -1;
         this.clearWeaponSwapState();
+        CombatSwapCoordinator.release(this);
     }
 
     private void clearWeaponSwapState() {
@@ -1434,6 +1521,7 @@ public class AutoMace extends Mod {
 
     @Override
     public void onDisable() {
+        this.attackInputSinceTick.set(false);
         EntityPlayerSP player = Minecraft.thePlayer();
         if (player.isNotNull()) {
             this.restoreArmorSlot(player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6());
