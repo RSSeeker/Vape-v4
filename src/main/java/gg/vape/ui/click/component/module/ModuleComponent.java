@@ -28,6 +28,7 @@ import gg.vape.ui.click.frame.impl.inevitable.InevitableActionRow;
 import gg.vape.ui.click.frame.impl.inevitable.InevitableModuleFrame;
 import gg.vape.ui.click.frame.impl.inevitable.InevitableModuleIconRenderer;
 import gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle;
+import gg.vape.ui.click.frame.impl.inevitable.InevitableSearch;
 import gg.vape.ui.font.SmoothFontRenderer;
 import gg.vape.unmap.ColorUtil;
 import gg.vape.utils.render.GuiRenderPrimitives;
@@ -435,7 +436,8 @@ extends InteractiveComponent {
             }
         }
         SmoothFontRenderer font = this.getFontRenderer(this.fontScale);
-        String label = this.statusText != null && !editingVisibility ? this.statusText : this.module.getName();
+        String label = this.statusText != null && !editingVisibility ? this.statusText
+                : InevitableSearch.displayName(this.module.getName(), this.module.getCategory().getName());
         InevitableModuleIconRenderer.draw(this.module.getName(), this.module.getCategory().getName(), label,
                 font, textColor, left, right, y, height);
     }

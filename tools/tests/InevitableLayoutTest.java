@@ -80,6 +80,10 @@ public final class InevitableLayoutTest {
         check(InevitableSearch.matches("  SAFE   movement ", "Safe Walk", "World MOVEMENT"), "multi-term search across name and group");
         check(InevitableSearch.matches(null, null, null), "empty query matches");
         check(!InevitableSearch.matches("combat reach", "Safe Walk", "World MOVEMENT"), "all search terms required");
+        check(InevitableSearch.displayName("Search", "Render").equals("Block ESP"), "block scanner has an explicit display name");
+        check(InevitableSearch.matches("block esp", "Search", "Render VISUAL"), "block ESP finds the existing Search module");
+        check(InevitableSearch.matches("search", "Search", "Render VISUAL"), "old Search name remains searchable");
+        check(InevitableSearch.displayName("Search", "Extension").equals("Search"), "unrelated script identity is not relabeled");
 
         check(BlurCaptureGeometry.scaledDimension(200, 0.75) == 150, "scaled region width");
         check(BlurCaptureGeometry.sourceX(10, 0.75) == 14, "capture uses framebuffer x pixels");

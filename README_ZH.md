@@ -61,6 +61,8 @@ exe 旁若已有 `.inevitable` 则优先使用，其次为 `.soulbound`，再次
 
 上述操作已有无界面测试，但尚未在 Minecraft 实机验证；实际绘制、输入、模糊及嵌套编辑器行为可能不同。
 
+Visual 面板中的 **Block ESP** 沿用原有 **Search** 模块和已保存方块列表。在设置中添加 `minecraft:diamond_ore` 等方块，可选择轮廓、填充或两者，并调整不透明度和追踪线。ESP 与 StorageESP 也提供不透明度滑块；100% 保留原颜色透明度，0% 隐藏绘制。只扫描客户端已加载区块，且这些更改尚未实机验证。
+
 ## 特性
 
 **BaseFinder 与 Simple AimAssist**

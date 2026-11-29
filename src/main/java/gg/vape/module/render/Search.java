@@ -9,6 +9,7 @@ import gg.vape.module.render.search.SearchBlockChunkScanner;
 import gg.vape.module.render.search.SearchBlockRenderEntry;
 import gg.vape.rotation.LocalPlayerRotationUtil;
 import gg.vape.ui.unmap.SearchBlock;
+import gg.vape.unmap.ModeOption;
 import gg.vape.utils.RotationUtil;
 import gg.vape.utils.TimerUtil;
 import gg.vape.utils.Vec3d;
@@ -19,10 +20,12 @@ import gg.vape.utils.render.BufferedGuiRenderPrimitives;
 import gg.vape.utils.render.BufferedRenderPrimitives;
 import gg.vape.utils.render.GuiRenderPrimitives;
 import gg.vape.utils.render.OpenGlBackendHolder;
+import gg.vape.utils.render.OverlayOpacity;
 import gg.vape.utils.render.RenderBatchState;
 import gg.vape.utils.render.RenderUtil;
 import gg.vape.utils.render.RenderUtils;
 import gg.vape.value.BooleanValue;
+import gg.vape.value.ModeValue;
 import gg.vape.value.NumberValue;
 import gg.vape.wrapper.impl.ActiveRenderInfo;
 import gg.vape.wrapper.impl.EntityPlayerSP;
@@ -41,6 +44,11 @@ extends Mod {
     private static final long MODULE_HASH = -323757894669395457L;
     private final TimerUtil scanTimer;
     private final NumberValue range;
+    private final NumberValue opacity;
+    private final ModeOption outlineStyle = new ModeOption("Outline");
+    private final ModeOption filledStyle = new ModeOption("Filled");
+    private final ModeOption bothStyle = new ModeOption("Both");
+    private final ModeValue renderStyle;
     private final TimerUtil resultRefreshTimer;
     private final NumberValue dummyRange;
     private volatile ArrayList<SearchBlockRenderEntry> pendingScanEntries;
@@ -145,7 +153,11 @@ extends Mod {
     }
 
     public Search() {
-        super("Search", (int)MODULE_HASH, Category.RENDER, "Draws outline around selected blocks\nAdd blocks in Search frame");
+        // Keep the saved name and block list for existing Search profiles.
+        super("Search", (int)MODULE_HASH, Category.RENDER, "Block ESP: highlights selected blocks in loaded chunks\nAdd blocks in the module settings");
+        this.renderStyle = ModeValue.create(this, "Style", this.outlineStyle, this.outlineStyle, this.filledStyle, this.bothStyle);
+        this.opacity = NumberValue.create(this, "Opacity", "#", "%", 0.0, 100.0, 100.0, 1.0,
+                "Scales the selected block colors and tracers");
         this.range = NumberValue.create((Object)this, "Range", "#", "", 1.0, 50.0, 100.0, 1.0);
         this.dummyRange = NumberValue.create((Object)this, "-", "-", "-", 5.0, 5.0, 5.0, 1.0);
         this.onlyCaves = BooleanValue.create(this, "Only caves", false, "Only looks for ores exposed to air");
@@ -153,7 +165,7 @@ extends Mod {
         this.scanTimer = new TimerUtil();
         this.resultRefreshTimer = new TimerUtil();
         this.searchResults = ForgeVersion.MC_1_8_9.L() ? new ArrayList<SearchResultData>() : new CopyOnWriteArrayList<SearchResultData>();
-        this.addValue(this.range, this.onlyCaves, this.useTracers);
+        this.addValue(this.renderStyle, this.opacity, this.range, this.onlyCaves, this.useTracers);
         this.v(50L, true);
         this.onlyCaves.addChangeListener(this::onOnlyCavesChanged);
     }
@@ -171,7 +183,8 @@ extends Mod {
 
     @EventHandler
     public void onRender(EventRenderTracers3D eventRenderTracers3D) {
-        if (!this.useTracers.getEffectiveValue().booleanValue()) {
+        double opacityPercent = this.opacity.getValue();
+        if (!this.useTracers.getEffectiveValue().booleanValue() || OverlayOpacity.fraction(opacityPercent) <= 0.0) {
             return;
         }
         EntityPlayerSP entityPlayerSP = eventRenderTracers3D.getThePlayer();
@@ -185,7 +198,9 @@ extends Mod {
         double d4 = ForgeVersion.MC_1_7_10.Y() ? (double)entityPlayerSP.X() : 0.0;
         for (SearchResultData searchResultData : this.searchResults) {
             if (!searchResultData.q() || searchResultData.N == 0 || !searchResultData.n()) continue;
-            this.renderTracerLine(entityPlayerSP, searchResultData, searchResultData.O(), 2.0f, d, d2, d3, d4);
+            Color color = OverlayOpacity.scale(searchResultData.O(), opacityPercent);
+            if (color.getAlpha() == 0) continue;
+            this.renderTracerLine(entityPlayerSP, searchResultData, color, 2.0f, d, d2, d3, d4);
         }
         OpenGlBackendHolder.backend.setColor(1.0, 1.0f, 1.0f);
         eventRenderTracers3D.getEntityRenderer().O(0.0);
@@ -201,6 +216,8 @@ extends Mod {
             this.updateSearchResults();
             this.resultRefreshTimer.reset();
         }
+        double opacityPercent = this.opacity.getValue();
+        if (OverlayOpacity.fraction(opacityPercent) <= 0.0) return;
         Minecraft.m$src$Lgg_vape_wrapper_impl_EntityRenderer_$13begmf().B(1.0);
         RenderUtil.d();
         boolean blendWasEnabled = OpenGlBackendHolder.backend.isCapabilityEnabled(3042);
@@ -221,21 +238,41 @@ extends Mod {
             cameraYOffset = Minecraft.m$src$Lgg_vape_wrapper_impl_EntityRenderer_$13begmf().l().o().getY() - renderY;
         }
         double adjustedRenderY = renderY + cameraYOffset;
-        boolean modernInstancedRender = GuiRenderPrimitives.d() && !(ForgeVersion.MC_1_21_10.d() && !ForgeVersion.MC_26_1.d());
+        boolean outline = this.renderStyle.getValue() != this.filledStyle;
+        boolean fill = this.renderStyle.getValue() == this.filledStyle || this.renderStyle.getValue() == this.bothStyle;
+        // Preserve the efficient instanced outline path. Filled boxes use the
+        // existing buffered/immediate box renderer instead of a second scan.
+        boolean modernInstancedRender = outline && !fill && GuiRenderPrimitives.d()
+                && !(ForgeVersion.MC_1_21_10.d() && !ForgeVersion.MC_26_1.d());
+        if (fill) {
+            // Group fills before outlines so the buffered backend can merge
+            // adjacent boxes rather than alternating primitive types per block.
+            for (SearchResultData searchResultData : this.searchResults) {
+                if (!searchResultData.q() || searchResultData.N == 0) continue;
+                Color fillColor = OverlayOpacity.scale(searchResultData.O(), opacityPercent * 0.25);
+                if (fillColor.getAlpha() == 0) continue;
+                RenderUtil.u(searchResultData.F, searchResultData.O, searchResultData.D, 1.0, 1.0, 1.0,
+                        0.1, null, fillColor, renderX, adjustedRenderY, renderZ);
+            }
+        }
         if (modernInstancedRender) {
             RenderBatchState renderBatchState = RenderBatchState.getInstance();
             renderBatchState.beginBatch();
             for (SearchResultData searchResultData : this.searchResults) {
                 if (!searchResultData.q() || searchResultData.N == 0) continue;
-                Color color = searchResultData.O();
+                Color color = OverlayOpacity.scale(searchResultData.O(), opacityPercent);
+                if (color.getAlpha() == 0) continue;
                 renderBatchState.addInstance((float)((double)searchResultData.F - renderX), (float)((double)searchResultData.O - adjustedRenderY), (float)((double)searchResultData.D - renderZ), (float)color.getRed() / 255.0f, (float)color.getGreen() / 255.0f, (float)color.getBlue() / 255.0f, (float)color.getAlpha() / 255.0f);
             }
             LocalPlayerRotationUtil.updateProjectionMatrix(eventRender3D.getTicks());
             renderBatchState.render(BufferedGuiRenderPrimitives.projectionMatrix, BufferedGuiRenderPrimitives.viewMatrix, BufferedGuiRenderPrimitives.matrixStack.peek());
-        } else {
+        } else if (outline) {
             for (SearchResultData searchResultData : this.searchResults) {
                 if (!searchResultData.q() || searchResultData.N == 0) continue;
-                RenderUtil.m(searchResultData, renderX, adjustedRenderY, renderZ);
+                Color color = OverlayOpacity.scale(searchResultData.O(), opacityPercent);
+                if (color.getAlpha() == 0) continue;
+                RenderUtil.u(searchResultData.F, searchResultData.O, searchResultData.D, 1.0, 1.0, 1.0,
+                        0.1, color, null, renderX, adjustedRenderY, renderZ);
             }
         }
         OpenGlBackendHolder.backend.setDepthMask(true);

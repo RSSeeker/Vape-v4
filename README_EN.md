@@ -135,9 +135,9 @@ These controls are implemented and covered by headless tests, but have not yet b
 
 ## Base-hunting tools
 
-- **StorageESP** highlights loaded chests and barrels. Enable other storage types as needed; the Furnace option also includes blast furnaces and smokers on modern versions. Set **Cluster minimum** above 1 to show only enabled storage blocks with enough neighbors inside **Cluster radius**. The target and each half of a double chest count separately. Optional coordinates and range controls help locate a find.
+- **StorageESP** highlights loaded chests and barrels. Enable other storage types as needed; the Furnace option also includes blast furnaces and smokers on modern versions. Set **Cluster minimum** above 1 to show only enabled storage blocks with enough neighbors inside **Cluster radius**. The target and each half of a double chest count separately. Optional coordinates, range and opacity controls help locate a find. Player **ESP** also has an opacity slider; 100% preserves configured color alpha, while 0% hides its overlays.
 - **SpawnerFinder** offers range and coordinate labels. **Show unknown** is on by default: it shows a spawner even when its mob name is unavailable and therefore cannot be checked against the whitelist. Turn it off for strict filtering.
-- **Search** scans configured blocks progressively, prioritizing nearby positions on modern versions. Add blocks such as `minecraft:barrel` or `minecraft:chest` in its Search frame; large ranges and newly loaded chunks take time to scan.
+- **Block ESP** is the existing **Search** module, shown under its clearer name in the Visual panel so old profiles and block lists are retained. Expand it and add blocks such as `minecraft:barrel`, `minecraft:chest`, or `minecraft:diamond_ore` in its block list. Choose Outline, Filled or Both, adjust opacity, and optionally enable tracers for individual blocks. It scans progressively, prioritizing nearby positions on modern versions; large ranges and newly loaded chunks take time to scan.
 
 These tools use only the chunks sent to the client; they cannot find unloaded bases. Dense storage or a spawner is a clue, not proof of a player base. The mapping and world-text issues noted below still apply, and the changes have not been verified in live Minecraft gameplay.
 
