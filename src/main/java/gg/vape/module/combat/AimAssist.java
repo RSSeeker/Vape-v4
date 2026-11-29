@@ -8,17 +8,17 @@ import gg.vape.module.Mod;
 import gg.vape.module.combat.aimassist.AimAssistKissSubModule;
 import gg.vape.module.combat.aimassist.AimAssistRotationSubModule;
 import gg.vape.module.combat.aimassist.AimAssistTargetingSubModule;
+import gg.vape.module.combat.aimassist.SimpleAimMath;
+import gg.vape.rotation.RotationManager;
 import gg.vape.module.control.SharedModuleControlClaims;
 import gg.vape.unmap.ItemLimitData;
 import gg.vape.unmap.ModeOption;
 import gg.vape.unmap.ModeSelection;
-import gg.vape.utils.EntityAngleComparator;
 import gg.vape.utils.EntityArmorValueComparator;
 import gg.vape.utils.EntityDistanceComparator;
 import gg.vape.utils.EntityEquipmentValueComparator;
 import gg.vape.utils.EntityHealthComparator;
 import gg.vape.utils.RayTraceUtil;
-import gg.vape.utils.RotationUtil;
 import gg.vape.value.BooleanValue;
 import gg.vape.value.EntityTargetFilterValue;
 import gg.vape.value.LimitValue;
@@ -86,7 +86,12 @@ extends Mod {
             targets.add(livingEntity);
         }
         if (this.targetMode.getValue() == this.yawMode) {
-            targets.sort(new EntityAngleComparator());
+            EntityPlayerSP player = Minecraft.thePlayer();
+            float yaw = RotationManager.getViewYaw(player);
+            double x = player.c(), z = player.Z();
+            targets.sort((left, right) -> Float.compare(
+                    Math.abs(SimpleAimMath.yawError(x, z, yaw, left.c(), left.Z())),
+                    Math.abs(SimpleAimMath.yawError(x, z, yaw, right.c(), right.Z()))));
         } else if (this.targetMode.getValue() == this.distanceMode) {
             targets.sort(new EntityDistanceComparator());
         } else if (this.targetMode.getValue() == this.threatMode) {
@@ -145,10 +150,13 @@ extends Mod {
         if (target.w$src$F$15l9epb() <= 0.0f || target.M$src$Z$ff28xj()) {
             return false;
         }
-        if (Minecraft.thePlayer().getDistanceToEntity(target) >= (float)((Double)this.distance.getValue()).intValue()) {
+        EntityPlayerSP player = Minecraft.thePlayer();
+        if (player.getDistanceToEntity(target) > this.distance.getValue()) {
             return false;
         }
-        if (RotationUtil.a(Minecraft.thePlayer(), target) > ((Double)this.maxAngle.getValue()).intValue() / 2) {
+        float yawError = SimpleAimMath.yawError(player.c(), player.Z(), RotationManager.getViewYaw(player),
+                target.c(), target.Z());
+        if (Math.abs(yawError) > this.maxAngle.getValue() / 2.0) {
             return false;
         }
         if (Vape.INSTANCE.getFriendManager().isFriend(target)) {

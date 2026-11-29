@@ -3,6 +3,8 @@ import gg.vape.module.combat.AimAssist;
 import gg.vape.module.combat.aimassist.AimAssistKissSubModule;
 import gg.vape.module.combat.aimassist.AimAssistRotationSubModule;
 import gg.vape.module.combat.aimassist.AimAssistTargetingSubModule;
+import gg.vape.module.combat.aimassist.SimpleAimMath;
+import gg.vape.rotation.RotationMath;
 import gg.vape.module.combat.automace.AutoMaceRotationController;
 import gg.vape.module.combat.automace.AimSelectionRules;
 import gg.vape.rotation.AdaptiveRotationController;
@@ -63,66 +65,100 @@ public final class RotationControllerTest {
         close(controller.getCurrentPitch(), 90.0, 1.0E-6, "adaptive pitch clamped");
     }
 
+    private static void simpleFrame(AimAssistRotationSubModule simple, long elapsedNanos) throws Exception {
+        field(AimAssistRotationSubModule.class, "lastRenderNanos").setLong(simple, System.nanoTime() - elapsedNanos);
+        simple.onPreRenderTick(new EventPreRenderTick());
+    }
+
+    private static double simulateSimple(double seconds, int fps, double speed) {
+        float yaw = 0.0f;
+        RotationMath.StepQuantizer quantizer = new RotationMath.StepQuantizer();
+        for (int i = 0; i < Math.round(seconds * fps); ++i)
+            yaw += SimpleAimMath.step(90.0f - yaw, speed, 1.0 / fps, 0.15f, 1.0, quantizer);
+        return yaw;
+    }
+
     private static void testSimpleTargetLifecycle() throws Exception {
-        Minecraft.world.present = true;
-        Minecraft.screen.open = false;
-        Minecraft.player.yaw = 0.0f;
-        Minecraft.player.pitch = 0.0f;
+        close(SimpleAimMath.yawError(0, 0, 0, 0, 10), 0, 1.0E-5, "south cardinal yaw");
+        close(SimpleAimMath.yawError(0, 0, 0, 10, 0), -90, 1.0E-5, "east cardinal yaw");
+        close(Math.abs(SimpleAimMath.yawError(0, 0, 0, 0, -10)), 180, 1.0E-5, "north cardinal yaw");
+        close(SimpleAimMath.yawError(0, 0, 0, -10, 0), 90, 1.0E-5, "west cardinal yaw");
+        close(SimpleAimMath.yawError(0, 0, 179, 0.0174524, -0.9998477), 2, 0.001, "short path across 180");
+        close(SimpleAimMath.pitchError(0, 1.62, 0, 0, 0, 0.9, 4), 10.2, 0.1, "pitch uses eye height");
+        double low = simulateSimple(0.25, 60, 1), high = simulateSimple(0.25, 60, 10);
+        check(high > low * 2, "speed setting changes acquisition strength");
+        double at30 = simulateSimple(0.5, 30, 5), at60 = simulateSimple(0.5, 60, 5), at144 = simulateSimple(0.5, 144, 5);
+        close(at30, at60, 0.4, "response comparable at 30 and 60 FPS");
+        close(at144, at60, 0.4, "response comparable at 144 and 60 FPS");
+        RotationMath.StepQuantizer q = new RotationMath.StepQuantizer();
+        close(SimpleAimMath.step(0.01f, 5, 0.016, 0.15f, 1, q), 0, 0, "sub-step target settles");
+        close(SimpleAimMath.step(Float.NaN, 5, 0.016, 0.15f, 1, q), 0, 0, "non-finite input does not move");
+        close(SimpleAimMath.boundedLead(0.27, 0.2, -0.27, 0.27), 0.27, 1.0E-9, "prediction stays in hitbox");
+        close(SimpleAimMath.boundedLead(-0.27, -0.2, -0.27, 0.27), -0.27, 1.0E-9, "negative lead stays in hitbox");
+        close(SimpleAimMath.boundedLead(0, 0.1, -0.27, 0.27), 0.1, 1.0E-9, "in-bounds prediction remains");
+        check(!RotationMath.isSampleDue(100, 90, 25), "worker search is throttled");
+        check(RotationMath.isSampleDue(115, 90, 25), "worker resumes search when due");
+
+        Minecraft.world.present = true; Minecraft.screen.open = false;
+        gg.vape.module.none.ClientSettings.INSTANCE.inputEnabled = true;
+        gg.vape.config.ClientSettings.attackDown = true;
+        Minecraft.player.x = 0; Minecraft.player.y = 64; Minecraft.player.z = 0;
+        Minecraft.player.yaw = 0; Minecraft.player.pitch = 0;
         AimAssist parent = new AimAssist();
-        EntityLivingBase first = new EntityLivingBase();
-        first.x = 1000000.0;
-        first.y = 64.0;
-        first.z = -2000000.0;
+        EntityLivingBase first = new EntityLivingBase(); first.x=4; first.y=64;
         parent.selected = first;
         AimAssistRotationSubModule simple = new AimAssistRotationSubModule(parent, "Simple");
         AimAssistRotationSubModule.runWorkerTick(simple);
-        close(RotationUtil.predictedX, first.x, 1.0E-9, "first sample does not predict from world origin");
-        close(RotationUtil.predictedZ, first.z, 1.0E-9, "first Z sample does not predict from origin");
-        first.x += 0.25;
-        first.z += 0.5;
+        check(simple.getTarget() == null, "disabled Simple ignores late worker iteration");
+        simple.onEnable();
         AimAssistRotationSubModule.runWorkerTick(simple);
-        close(RotationUtil.predictedX, first.x + 0.25 * 1.7, 1.0E-8, "subsequent X movement is predicted");
-        close(RotationUtil.predictedZ, first.z + 0.5 * 1.7, 1.0E-8, "subsequent Z movement is predicted");
-        EntityLivingBase second = new EntityLivingBase();
-        second.x = -3000000.0;
-        second.y = 64.0;
-        second.z = 4000000.0;
-        parent.selected = second;
+        check(simple.getTarget() == first, "worker acquires parent-selected target");
+        for (int i=0;i<30;++i) simpleFrame(simple, 16666667L);
+        check(Minecraft.player.yaw < -75 && Minecraft.player.yaw > -90.2, "Simple turns toward target");
+        close(Minecraft.player.pitch, 0, 0, "vertical movement off by default");
+        parent.vertical.value = true;
+        for (int i=0;i<100;++i) simpleFrame(simple, 16666667L);
+        check(Minecraft.player.pitch > 9.8 && Minecraft.player.pitch < 10.5, "vertical aim converges on body");
+        close(Minecraft.player.yaw, -90, 0.16, "stationary yaw converges");
+        float settledYaw=Minecraft.player.yaw, settledPitch=Minecraft.player.pitch;
+        for (int i=0;i<80;++i) simpleFrame(simple, 16666667L);
+        close(Minecraft.player.yaw, settledYaw, 0.001, "stationary yaw does not oscillate");
+        close(Minecraft.player.pitch, settledPitch, 0.001, "stationary pitch does not oscillate");
+        first.z=3;
+        for (int i=0;i<60;++i) simpleFrame(simple,16666667L);
+        check(Minecraft.player.yaw > -60 && Minecraft.player.yaw < -48, "Simple follows a moving target");
+        EntityLivingBase second = new EntityLivingBase(); second.y=67; second.z=4;
+        parent.selected=second;
         AimAssistRotationSubModule.runWorkerTick(simple);
-        close(RotationUtil.predictedX, second.x, 1.0E-9, "target switch clears previous X history");
-        close(RotationUtil.predictedZ, second.z, 1.0E-9, "target switch clears previous Z history");
-        parent.allowed = false;
-        AimAssistRotationSubModule.runWorkerTick(simple);
-        check(simple.getTarget() == null, "disabled aiming does not expose a stale target");
-        second.x += 3.0;
-        parent.allowed = true;
-        AimAssistRotationSubModule.runWorkerTick(simple);
-        close(RotationUtil.predictedX, second.x, 1.0E-9, "disabled aiming clears old motion history");
-        field(AimAssistRotationSubModule.class, "horizontalMouseAccumulator").setFloat(simple, 4.0f);
-        Minecraft.screen.open = true;
-        float before = Minecraft.player.yaw;
-        simple.onPreRenderTick(new EventPreRenderTick());
-        close(Minecraft.player.yaw, before, 0.0, "no movement while screen open");
-        AimAssistRotationSubModule.runWorkerTick(simple);
-        Minecraft.screen.open = false;
-        simple.onPreRenderTick(new EventPreRenderTick());
-        close(Minecraft.player.yaw, before, 0.0, "screen pause clears queued movement");
-        field(AimAssistRotationSubModule.class, "horizontalMouseAccumulator").setFloat(simple, 10.0f);
-        field(AimAssistRotationSubModule.class, "lastRenderNanos").setLong(simple, System.nanoTime() - 300000000L);
-        simple.onPreRenderTick(new EventPreRenderTick());
-        close(Minecraft.player.yaw, before, 0.0, "render stall discards accumulated simple movement");
-        close(field(AimAssistRotationSubModule.class, "horizontalMouseAccumulator").getFloat(simple), 0.0, 0.0,
-                "render stall clears simple pending movement");
-        Minecraft.world.present = false;
-        AimAssistRotationSubModule.runWorkerTick(simple);
-        check(simple.getTarget() == null, "world loss clears target");
-        Minecraft.world.present = true;
-        AimAssistRotationSubModule.runWorkerTick(simple);
-        close(RotationUtil.predictedX, second.x, 1.0E-9, "world re-entry has no stale target position");
+        check(simple.getTarget()==second, "invalid target switches to next candidate");
+        float before=Minecraft.player.yaw;
+        simpleFrame(simple,16666667L);
+        check(Minecraft.player.yaw>before,"target switch turns in new direction");
+        parent.require.value=true; gg.vape.config.ClientSettings.attackDown=false;
+        before=Minecraft.player.yaw; simpleFrame(simple,16666667L);
+        close(Minecraft.player.yaw,before,0,"attack release stops movement");
+        check(simple.getTarget()==null,"attack release clears target");
+        gg.vape.config.ClientSettings.attackDown=true;
+        AimAssistRotationSubModule.runWorkerTick(simple); Minecraft.screen.open=true;
+        simpleFrame(simple,16666667L);
+        close(Minecraft.player.yaw,before,0,"screen stops movement");
+        Minecraft.screen.open=false; AimAssistRotationSubModule.runWorkerTick(simple);
+        simpleFrame(simple,300000001L);
+        close(Minecraft.player.yaw,before,0,"render stall does not replay movement");
+        parent.allowed=false; simpleFrame(simple,16666667L);
+        check(simple.getTarget()==null,"render clears target when restrictions change");
+        parent.allowed=true; AimAssistRotationSubModule.runWorkerTick(simple); parent.selected=null;
+        simpleFrame(simple,16666667L);
+        check(simple.getTarget()==null,"render revalidates parent target filter");
+        parent.selected=second; Minecraft.world.present=false; AimAssistRotationSubModule.runWorkerTick(simple);
+        check(simple.getTarget()==null,"world loss clears target");
+        Minecraft.world.present=true; AimAssistRotationSubModule.runWorkerTick(simple); simple.onDisable();
+        check(simple.getTarget()==null,"disable clears target");
+        AimAssistRotationSubModule.runWorkerTick(simple); simpleFrame(simple,16666667L);
+        check(simple.getTarget()==null,"worker cannot reacquire after disable");
+        simple.onEnable(); AimAssistRotationSubModule.runWorkerTick(simple);
+        check(simple.getTarget()==second,"Simple reacquires after re-enable");
         simple.onDisable();
-        check(simple.getTarget() == null, "disable clears target");
-        close(field(AimAssistRotationSubModule.class, "horizontalVelocity").getFloat(simple), 0.0, 0.0,
-                "disable clears velocity");
     }
 
     private static void testAdaptiveSnap() throws Exception {
@@ -280,6 +316,7 @@ public final class RotationControllerTest {
         parent.selected.x = 100.0;
         parent.selected.z = 10.0;
         final AimAssistRotationSubModule simple = new AimAssistRotationSubModule(parent, "Simple");
+        simple.onEnable();
         final AtomicReference<Throwable> failure = new AtomicReference<Throwable>();
         Thread worker = new Thread(new Runnable() { public void run() {
             try { for (int i = 0; i < 2000; i++) AimAssistRotationSubModule.runWorkerTick(simple); }

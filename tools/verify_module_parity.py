@@ -91,13 +91,14 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/module/Mod.java': '79a368b271d15f5f69ad73314e34643ef7cf1e61d610aa19bc20703cba67cd71',
     'gg/vape/module/blatant/antibot/AntiBotBooleanValue.java': '5ab4ce05ca96c352200166646c086b3a2f8e7e8506b3c9674952e87dbbb06a46',
     'gg/vape/module/blatant/antibot/AntiBotModeValue.java': 'b5bc1a11e19c879869869afd449ff52db20e7f30142c6ce48ccfadccd601f8e3',
-    'gg/vape/module/combat/AimAssist.java': '2a81e9bdfecf9a363cf4414ea138b658e203e234fd216c9ec016cd5a0d22ee35',
+    'gg/vape/module/combat/AimAssist.java': '8c73a9dbb8d1d9a15d720f14ae302757646816758ed3ed730de2cdec5ecd5735',
     'gg/vape/module/combat/AutoMace.java': 'f8b0956f993952eb7fd93ae6a52a9e52905c8a370e76d19ec7ccb3d75c45319f',
     'gg/vape/module/combat/HitSwap.java': 'c760686e00f000379f849964ad5fa718d776bfd55f4732c787692a4a32c5e922',
     'gg/vape/module/combat/SilentAura.java': '9bf061d1b83bb82ab47cef324a7c891072fecd348a5fefb3251f994516843662',
     'gg/vape/module/combat/Triggerbot.java': '6be6b8b2590fdf29a2a3a8eb08fd2d5fbc8f819abee3e0c1601ab244e87240c7',
     'gg/vape/module/combat/aimassist/AimAssistKissSubModule.java': '31ff65af290fb0af673f23383a362eb9e71321dfd30be131456560565062247c',
-    'gg/vape/module/combat/aimassist/AimAssistRotationSubModule.java': 'a9b4a0bb9392facc5029d165d9f8936981012609079aa52f4c57570c7e6f1686',
+    'gg/vape/module/combat/aimassist/AimAssistRotationSubModule.java': 'eb369535af59bf48b6dea1a34f4700912d9b89efcf5a5c22f0f84ed447ae0e29',
+    'gg/vape/module/combat/aimassist/SimpleAimMath.java': 'eccd3ca08cf1a9586d2307313c6b2fb25025c6f6cdcfdceaa17a5fc0b113d598',
     'gg/vape/module/combat/aimassist/AimAssistTargetingSubModule.java': '8bebb812eece35f0fe667ff4b8f6f3de429c4751c6fb4179684c08cedc4a8a0c',
     'gg/vape/module/combat/automace/AimSelectionRules.java': '8b25748d4dd7a2db2697c6397f86c428f7ee8c1f38aa202996f2674e480b946d',
     'gg/vape/module/combat/automace/AutoMaceAttackGate.java': '6384c92e5d2339f8122c917dc7e563df42614f398c4a10aabfe0ef983af8161c',
@@ -247,6 +248,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/value/ValueSnapshot.java': '3c9214fbfdcb64a7db21c7f6c9a5d75000af4c6d97edd50ddd1342e965a58bb8',
 }
 JAVA_ADDITIONS = {
+    'gg/vape/module/combat/aimassist/SimpleAimMath.java',
     'gg/vape/brand/InevitableBrand.java',
     'gg/vape/brand/InevitablePaths.java',
     'gg/vape/config/ProfileDataRetention.java',
@@ -278,6 +280,7 @@ JAVA_ADDITIONS = {
     'gg/vape/utils/render/WorldOverlayGlState.java',
 }
 JAVA_ADDED_CLASSES = {
+    'gg/vape/module/combat/aimassist/SimpleAimMath.class',
     'gg/vape/brand/InevitableBrand.class',
     'gg/vape/brand/InevitablePaths.class',
     'gg/vape/config/ProfileDataRetention.class',
