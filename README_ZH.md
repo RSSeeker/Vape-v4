@@ -57,7 +57,7 @@ exe 旁若已有 `.inevitable` 则优先使用，其次为 `.soulbound`，再次
 
 首行是 Combat、Movement、Visual、Utility、Profiles 和 Settings；第二行是 World、Inventory、Minigames、Other 和 Extensions。分组只改变显示方式，不会重命名已保存的模块类别。拖动标题可移动面板，右键标题可折叠，过长的面板可滚动；Settings → Reset layout 可恢复自动布局。
 
-左键模块行切换状态；右键模块行或点击箭头展开设置。展开后可点星标收藏，鼠标悬停或展开时可设置按键。Ctrl-F 或 Settings → Search modules 可筛选面板；Settings 还提供隐藏模块、收藏、宏、好友、客户端设置和 HUD 编辑器。Profiles 显示可见的配置档，并提供管理入口。
+左键模块行切换状态；右键模块行或点击箭头展开设置。模块行使用所提供纹理集中对应的物品或方块图标；脚本模块使用书本图标。展开后可点星标收藏，鼠标悬停或展开时可设置按键。Ctrl-F 或 Settings → Search modules 可筛选面板；Settings 还提供隐藏模块、收藏、宏、好友、客户端设置和 HUD 编辑器。Profiles 显示可见的配置档，并提供管理入口。
 
 上述操作已有无界面测试，但尚未在 Minecraft 实机验证；实际绘制、输入、模糊及嵌套编辑器行为可能不同。
 

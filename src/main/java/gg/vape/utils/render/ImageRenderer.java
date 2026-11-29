@@ -5,6 +5,7 @@ import gg.vape.module.utility.inventory.cleaner.InventoryItemMatcher;
 import gg.vape.module.utility.inventory.cleaner.InventoryItemMatcherGroup;
 import gg.vape.module.utility.inventory.cleaner.InventoryItemMatcherRegistry;
 import gg.vape.ui.click.component.GuiComponent;
+import gg.vape.ui.click.frame.impl.inevitable.InevitableModuleIcons;
 import gg.vape.unmap.ImageParser$Format;
 import gg.vape.utils.render.BufferedGuiRenderPrimitives;
 import gg.vape.utils.render.GlImageTexture;
@@ -184,6 +185,9 @@ public class ImageRenderer {
             ImageRenderer.loadResource(inventoryItemMatcher.getIconName(), false, true);
         }
         ImageRenderer.loadResource("other@2x", false, true);
+        // Load the whole sheet once, before any row is queued. Adding images to
+        // the shared atlas during a frame would invalidate already queued UVs.
+        ImageRenderer.loadResource(InevitableModuleIcons.RESOURCE, false, false);
     }
 
     public static double getImageWidth(String resourceName) {
@@ -215,6 +219,30 @@ public class ImageRenderer {
     public static void drawImage(Color color, float x, float y, String resourceName, float width, float height, boolean shadow) {
         GlImageTexture texture = ImageRenderer.loadImage(resourceName);
         ImageRenderer.drawImageInternal(color, null, x, y, texture, resourceName, width, height, shadow, -1.0f);
+    }
+
+    /** Draw a source-pixel rectangle from a preloaded image, including atlas offsets. */
+    public static void drawImageRegion(Color color, float x, float y, String resourceName, float width, float height,
+                                       int sourceX, int sourceY, int sourceWidth, int sourceHeight) {
+        if (width <= 0.0f || height <= 0.0f || sourceX < 0 || sourceY < 0 || sourceWidth <= 0 || sourceHeight <= 0) return;
+        GlImageTexture image = ImageRenderer.loadImage(resourceName);
+        if (image == null || sourceX > image.width || sourceY > image.height
+                || sourceWidth > image.width - sourceX || sourceHeight > image.height - sourceY) return;
+        float uSpan = image.maxU - image.minU;
+        float vSpan = image.maxV - image.minV;
+        float minU = image.minU + uSpan * sourceX / image.width;
+        float minV = image.minV + vSpan * sourceY / image.height;
+        float maxU = image.minU + uSpan * (sourceX + sourceWidth) / image.width;
+        float maxV = image.minV + vSpan * (sourceY + sourceHeight) / image.height;
+        GlImageTexture region = new GlImageTexture(image.textureId, sourceWidth, sourceHeight, minU, minV, maxU, maxV);
+        if (GuiRenderPrimitives.d()) {
+            RenderBatchManager.ensureGuiBlendState();
+            RenderBatchBuilder builder = new RenderBatchBuilder().setTexture(region)
+                    .addTexturedRect(x, y, width, height, sourceWidth, sourceHeight, minU, minV, maxU, maxV, color);
+            RenderBatchManager.getInstance().queueGuiBatch(builder);
+        } else {
+            ImageRenderer.drawImageInternal(color, null, x, y, region, null, width, height, false, -1.0f);
+        }
     }
 
     private static Exception propagateException(Exception exception) {
@@ -295,10 +323,10 @@ public class ImageRenderer {
             width *= aspectRatio;
         }
         texture.bind();
-        float minU = 0.0f;
-        float minV = 0.0f;
-        float maxU = 1.0f;
-        float maxV = 1.0f;
+        float minU = texture.minU;
+        float minV = texture.minV;
+        float maxU = texture.maxU;
+        float maxV = texture.maxV;
         GL11.glBegin((int)7);
         GL11.glTexCoord2f((float)maxU, (float)minV);
         GL11.glVertex2f((float)(x + width), (float)y);
