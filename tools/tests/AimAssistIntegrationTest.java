@@ -39,9 +39,33 @@ public final class AimAssistIntegrationTest {
         east.health=20;east.valid=false;
         check(!aim.isValidTarget(east), "entity target filter remains enforced");
         east.valid=true;
+        gg.vape.value.BooleanValue checkBlock=(gg.vape.value.BooleanValue)field(AimAssist.class,"checkBlockBreak").get(aim);
+        checkBlock.value=true;
+        gg.vape.utils.RayTraceUtil.block=true;
+        check(!aim.canAim(), "block-break check suppresses aiming at a block");
+        gg.vape.utils.RayTraceUtil.block=false;
+        check(aim.canAim(), "block-break check releases immediately on looking away");
+        checkBlock.value=false;
         AimAssistRotationSubModule simple=(AimAssistRotationSubModule)field(AimAssist.class,"simpleRotation").get(aim);
-        simple.onEnable();
         gg.vape.config.ClientSettings.attackDown=true;
+        simple.onEnable();
+        simple.onPreRenderTick(new EventPreRenderTick());
+        check(simple.getTarget()!=null && simple.getTarget().getObject()==east,
+              "first eligible render acquires the real parent target without a worker tick");
+        check(Minecraft.player.yaw < 0, "first eligible render applies aim movement");
+        Minecraft.world.entities.clear();
+        simple.onPreRenderTick(new EventPreRenderTick());
+        // Explicitly invalidate the old target and present a new one without
+        // waiting for a no-target search timer.
+        east.valid=false;
+        simple.onPreRenderTick(new EventPreRenderTick());
+        EntityLivingBase newTarget=entity(3,64,3);
+        Minecraft.world.entities.add(newTarget);
+        simple.onPreRenderTick(new EventPreRenderTick());
+        check(simple.getTarget()!=null && simple.getTarget().getObject()==newTarget,
+              "target appearing immediately after a miss is acquired on the next render");
+        Minecraft.world.entities.clear();Minecraft.world.entities.add(east);east.valid=true;
+        newTarget.valid=false;
         AimAssistRotationSubModule.runWorkerTick(simple);
         check(simple.getTarget()!=null && simple.getTarget().getObject()==east, "real parent supplies Simple's valid target");
         for(int i=0;i<80;i++) {

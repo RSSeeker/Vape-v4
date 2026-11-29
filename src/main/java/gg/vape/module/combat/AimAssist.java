@@ -39,7 +39,6 @@ import org.jetbrains.annotations.Nullable;
 
 public class AimAssist
 extends Mod {
-    private int blockBreakCooldown = 0;
     private final BooleanValue strafeIncrease;
     public ModeValue targetArea;
     protected final ModeValue mode;
@@ -285,16 +284,10 @@ extends Mod {
         if (checkCurrentBlock) {
             RayTraceResult mouseOver = RayTraceUtil.o();
             boolean aimingAtBlock = mouseOver.isNotNull() && mouseOver.getTypeOfHit().equals(RayTraceResult_type.block());
-            if (aimingAtBlock) {
-                this.blockBreakCooldown = 250;
-                return false;
-            }
-            if (this.blockBreakCooldown > 0) {
-                --this.blockBreakCooldown;
-            }
-            if (this.blockBreakCooldown > 0) {
-                return false;
-            }
+            // Only suppress aiming while the crosshair is actually on a block.
+            // A call-count cooldown here made reacquisition depend on FPS and
+            // worker scheduling long after the player stopped breaking blocks.
+            if (aimingAtBlock) return false;
         }
         return this.hasRequiredItem();
     }

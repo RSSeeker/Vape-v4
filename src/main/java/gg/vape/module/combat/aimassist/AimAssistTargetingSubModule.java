@@ -619,6 +619,12 @@ extends SubModule<AimAssist> {
         long now = System.nanoTime();
         boolean staleFrame = RotationMath.isStaleFrame(now, this.lastRenderNanos);
         this.lastRenderNanos = now;
+        // Do not wait for the worker's first scheduled iteration to acquire a
+        // newly eligible target. Its subsequent samples remain rate-limited.
+        if (!staleFrame && this.target == null && !eventPreRenderTick.getWorld().isNull()
+                && Minecraft.currentScreen().isNull() && ClientSettings.INSTANCE.inputEnabled) {
+            this.runTargetLoop();
+        }
         if (staleFrame || eventPreRenderTick.getWorld().isNull() || this.target == null
                 || Minecraft.currentScreen().isNotNull() || !ClientSettings.INSTANCE.inputEnabled) {
             this.reset();

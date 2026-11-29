@@ -33,12 +33,13 @@ implements Runnable {
         ClickEngine clickEngine = this.clickerModule.getClickEngine();
         try {
             synchronized (this.activityMonitor) {
-                if (!this.active.get()) {
+                while (!this.active.get()) {
                     try {
                         this.activityMonitor.wait();
                     }
                     catch (InterruptedException interruptedException) {
                         Thread.currentThread().interrupt();
+                        return;
                     }
                 }
             }
@@ -56,9 +57,11 @@ implements Runnable {
     public void run() {
         BadlionKeyBindingEventQueue.enterClickerWorker();
         try {
-            while (true) {
-                SleepUtil.sleep(5L);
+            while (!Thread.currentThread().isInterrupted()) {
+                // A resumed worker may act immediately; the small poll sleep
+                // only prevents spinning between inactive click cycles.
                 this.awaitActivityAndRunClickCycle();
+                if (!Thread.currentThread().isInterrupted()) SleepUtil.sleep(5L);
             }
         }
         finally {

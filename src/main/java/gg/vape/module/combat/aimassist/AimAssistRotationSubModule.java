@@ -16,9 +16,8 @@ import gg.vape.wrapper.impl.EntityPlayerSP;
 import gg.vape.wrapper.impl.Minecraft;
 import org.jetbrains.annotations.Nullable;
 
-/** Simple target selection on the worker; bounded, time-scaled movement on the render thread. */
+/** Simple target selection and bounded, time-scaled movement on the render thread. */
 public class AimAssistRotationSubModule extends SubModule<AimAssist> {
-    private static final long SEARCH_INTERVAL_NANOS = 25000000L;
     private static final long RETARGET_INTERVAL_NANOS = 700000000L;
     private final RotationMath.StepQuantizer yawQuantizer = new RotationMath.StepQuantizer();
     private final RotationMath.StepQuantizer pitchQuantizer = new RotationMath.StepQuantizer();
@@ -27,11 +26,9 @@ public class AimAssistRotationSubModule extends SubModule<AimAssist> {
     private Object trackingWorld;
     private Object trackingPlayer;
     private Object motionTarget;
-    private long lastSearchNanos;
     private long lastRetargetNanos;
     private long lastRenderNanos;
-    private boolean threadStarted;
-    // Protected by this module's monitor, including worker and lifecycle calls.
+    // Protected by this module's monitor, including compatibility and lifecycle calls.
     private boolean active;
 
     public AimAssistRotationSubModule(Mod parent, String name) {
@@ -47,7 +44,6 @@ public class AimAssistRotationSubModule extends SubModule<AimAssist> {
 
     private void clearTarget() {
         this.target = null;
-        this.lastSearchNanos = 0L;
         this.lastRetargetNanos = 0L;
         this.resetRotationState();
     }
@@ -86,9 +82,7 @@ public class AimAssistRotationSubModule extends SubModule<AimAssist> {
         boolean requireMouse = aimAssist.getRequireMouseDown().getEffectiveValue();
         boolean periodicRetarget = !requireMouse && (this.lastRetargetNanos == 0L
                 || now < this.lastRetargetNanos || now - this.lastRetargetNanos >= RETARGET_INTERVAL_NANOS);
-        if ((this.target == null || periodicRetarget)
-                && RotationMath.isSampleDue(now, this.lastSearchNanos, SEARCH_INTERVAL_NANOS)) {
-            this.lastSearchNanos = now;
+        if (this.target == null || periodicRetarget) {
             EntityLivingBase next = aimAssist.findBestTarget();
             if (this.target == null || next == null || this.target.getObject() != next.getObject()) {
                 this.resetRotationState();
@@ -112,6 +106,10 @@ public class AimAssistRotationSubModule extends SubModule<AimAssist> {
             this.resetRotationState();
             return;
         }
+        // Acquire on the current render instead of waiting for a worker or a
+        // no-target throttle. This also keeps world iteration on the client
+        // render thread rather than racing a separate search worker.
+        this.tick();
         EntityPlayerSP player = Minecraft.thePlayer();
         AimAssist aimAssist = this.getParent();
         if (event.getWorld().isNull() || player.isNull()
@@ -123,7 +121,6 @@ public class AimAssistRotationSubModule extends SubModule<AimAssist> {
             return;
         }
         if (this.target == null) {
-            // Keep the worker's search throttle while no target is available.
             this.resetRotationState();
             return;
         }
@@ -205,9 +202,5 @@ public class AimAssistRotationSubModule extends SubModule<AimAssist> {
         this.active = true;
         this.clearTarget();
         this.lastRenderNanos = 0L;
-        if (!this.threadStarted) {
-            this.threadStarted = true;
-            new AimAssistRotationWorkerThread(this).start();
-        }
     }
 }

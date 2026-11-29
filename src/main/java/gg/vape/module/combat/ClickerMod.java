@@ -24,7 +24,7 @@ import java.util.Random;
 public class ClickerMod
 extends Mod {
     private long activationStartTime;
-    private boolean activationWasHeld;
+    private volatile boolean activationWasHeld;
     private static final long MODULE_ID = 7524649824893733649L;
     private ClickEngine clickEngine;
     private final ClickerWorker clickerWorker = new ClickerWorker(this);
@@ -53,6 +53,7 @@ extends Mod {
     @Override
     public void onDisable() {
         this.clickerWorker.pause();
+        this.activationWasHeld = false;
     }
 
 
@@ -132,10 +133,8 @@ extends Mod {
     public void runClickCycle() {
         EntityPlayerSP player = Minecraft.thePlayer();
         GuiScreen guiScreen = Minecraft.currentScreen();
-        if (guiScreen.isNotNull()) {
-            return;
-        }
-        if (!InputEventDispatcher.getInstance().getFocusState().isFocused()) {
+        if (guiScreen.isNotNull() || !InputEventDispatcher.getInstance().getFocusState().isFocused()) {
+            this.activationWasHeld = false;
             return;
         }
         if (!this.clickEngine.isActivationHeld()) {
@@ -146,7 +145,9 @@ extends Mod {
             this.activationWasHeld = true;
             this.activationStartTime = System.currentTimeMillis();
         }
-        long activationDelayMillis = 50L + (long)this.getStartDelayMillis();
+        // Only the user-selected start delay should defer the first click;
+        // the CPS-derived hold/release durations still pace later clicks.
+        long activationDelayMillis = Math.max(0L, (long)this.getStartDelayMillis());
         if (System.currentTimeMillis() - this.activationStartTime < activationDelayMillis) {
             return;
         }

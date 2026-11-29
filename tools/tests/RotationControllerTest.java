@@ -162,6 +162,19 @@ public final class RotationControllerTest {
     }
 
     private static void testAdaptiveSnap() throws Exception {
+        Minecraft.world.present = true;
+        Minecraft.screen.open = false;
+        gg.vape.module.none.ClientSettings.INSTANCE.inputEnabled = true;
+        AimAssist immediateParent = new AimAssist();
+        immediateParent.selected = new EntityLivingBase();
+        immediateParent.selected.x = 4;
+        immediateParent.selected.z = 5;
+        AimAssistTargetingSubModule immediate = new AimAssistTargetingSubModule(immediateParent, "Adaptive");
+        immediate.onEnable();
+        immediate.onPreRenderTick(new EventPreRenderTick());
+        check(immediate.getTarget() == immediateParent.selected,
+                "Adaptive acquires on the first eligible render without waiting for its worker");
+        immediate.onDisable();
         AimAssist parent = new AimAssist();
         parent.horizontalSpeed.value = 25.0;
         parent.verticalSpeed.value = 25.0;
