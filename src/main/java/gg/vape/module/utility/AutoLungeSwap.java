@@ -71,7 +71,7 @@ extends Mod {
         this.returnToOriginalSlot = BooleanValue.create(this, "Return to original slot", true,
                 "Swap back to the item that was held before the lunge");
         this.minHunger = NumberValue.create(this, "Min hunger", "0", "", 0.0, 7.0, 20.0);
-        this.swapBackDelay = NumberValue.create(this, "Swap back delay", "0", " ticks", 0.0, 1.0, 10.0);
+        this.swapBackDelay = NumberValue.create(this, "Swap back delay", "0", " ticks", 1.0, 1.0, 10.0);
         this.addValue(this.triggerKey, this.waitForCooldown, this.holdToRepeat,
                 this.returnToOriginalSlot, this.minHunger, this.swapBackDelay);
     }

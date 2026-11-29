@@ -32,8 +32,12 @@ import gg.vape.utils.RotationUtil;
 import gg.vape.utils.RotationVectorMath;
 import gg.vape.utils.Vec3d;
 import gg.vape.wrapper.impl.ForgeVersion;
+import gg.vape.utils.render.BufferedGuiRenderPrimitives;
 import gg.vape.utils.render.GuiRenderPrimitives;
 import gg.vape.utils.render.OpenGlBackendHolder;
+import gg.vape.utils.render.RenderBatchManager;
+import gg.vape.utils.render.RenderMatrix4f;
+import gg.vape.utils.render.RenderMatrixStack;
 import gg.vape.utils.render.RenderUtils;
 import gg.vape.value.ModeValue;
 import gg.vape.wrapper.impl.AxisAlignedBB;
@@ -170,6 +174,22 @@ extends Mod {
         }
         OpenGlBackendHolder.backend.pushMatrix();
         GuiRenderPrimitives.Y();
+        // 2D 批次默认在 HUD 阶段冲刷，会盖在原版 GUI 之上（物品栏/聊天框里也能看到床框）。
+        // 与 ESP2D 相同的做法：世界阶段就装好 HUD 用的正交矩阵并立即冲一次批次，
+        // 这样床框属于世界阶段，之后原版 GUI 会正常覆盖它。
+        boolean flushInWorldPass = GuiRenderPrimitives.d();
+        RenderMatrix4f savedProjection = null;
+        RenderMatrix4f savedView = null;
+        RenderMatrixStack savedMatrixStack = null;
+        if (flushInWorldPass) {
+            savedProjection = BufferedGuiRenderPrimitives.projectionMatrix;
+            savedView = BufferedGuiRenderPrimitives.viewMatrix;
+            savedMatrixStack = BufferedGuiRenderPrimitives.matrixStack;
+            BufferedGuiRenderPrimitives.projectionMatrix = new RenderMatrix4f().setIdentity()
+                    .setOrthographic(0.0f, (float)Minecraft.J() / 2.0f, (float)Minecraft.h() / 2.0f, 0.0f, 21000.0f, -21000.0f);
+            BufferedGuiRenderPrimitives.viewMatrix = new RenderMatrix4f().setIdentity();
+            BufferedGuiRenderPrimitives.matrixStack = new RenderMatrixStack();
+        }
         RenderUtils.g();
         OpenGlBackendHolder.backend.pushMatrix();
         OpenGlBackendHolder.backend.scale(0.5f, 0.5f, 0.5f);
@@ -183,6 +203,9 @@ extends Mod {
             bedTargetRenderState.renderIndicator(rectData, selected, breakProgress,
                     coverTarget == null ? null : coverTarget.getToolStack());
         }
+        if (flushInWorldPass) {
+            RenderBatchManager.getInstance().flushGuiBatches(0.0f, false);
+        }
         BedTargetRenderState selectedState = null;
         for (BedTargetRenderState candidateState : activeRenderStates) {
             if (!candidateState.isInsideReticle()) continue;
@@ -193,6 +216,11 @@ extends Mod {
         OpenGlBackendHolder.backend.popMatrix();
         RenderUtils.f();
         GuiRenderPrimitives.D();
+        if (flushInWorldPass) {
+            BufferedGuiRenderPrimitives.projectionMatrix = savedProjection;
+            BufferedGuiRenderPrimitives.viewMatrix = savedView;
+            BufferedGuiRenderPrimitives.matrixStack = savedMatrixStack;
+        }
         OpenGlBackendHolder.backend.popMatrix();
     }
 

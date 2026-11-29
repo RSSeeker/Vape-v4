@@ -89,24 +89,27 @@ extends Mod {
             if (GuiRenderPrimitives.d()) {
                 boolean depthTestEnabled = BufferedGuiRenderPrimitives.capabilityState.depthTestEnabled;
                 boolean depthWriteEnabled = BufferedGuiRenderPrimitives.capabilityState.depthWriteEnabled;
-                if (ForgeVersion.MC_26_2.d()) {
-                    OpenGlBackendHolder.backend.disableCapability(2929);
-                    OpenGlBackendHolder.backend.setDepthMask(false);
-                }
+                // 床板信息框要穿墙可见：批次冲刷时会按“创建时的能力状态”重新设置
+                // 深度测试/深度写入，所以光改 GL 不够，必须同时改这份状态快照。
+                BufferedGuiRenderPrimitives.capabilityState.disableCapability(GL11.GL_DEPTH_TEST);
+                BufferedGuiRenderPrimitives.capabilityState.setDepthWriteEnabled(false);
+                OpenGlBackendHolder.backend.disableCapability(2929);
+                OpenGlBackendHolder.backend.setDepthMask(false);
                 try {
                     for (BedPlateCountState countState : this.countStates.values()) {
                         this.renderPlate(event, countState);
                     }
                 }
                 finally {
-                    if (ForgeVersion.MC_26_2.d()) {
-                        if (depthTestEnabled) {
-                            OpenGlBackendHolder.backend.enableCapability(2929);
-                        } else {
-                            OpenGlBackendHolder.backend.disableCapability(2929);
-                        }
-                        OpenGlBackendHolder.backend.setDepthMask(depthWriteEnabled);
+                    if (depthTestEnabled) {
+                        BufferedGuiRenderPrimitives.capabilityState.enableCapability(GL11.GL_DEPTH_TEST);
+                        OpenGlBackendHolder.backend.enableCapability(2929);
+                    } else {
+                        BufferedGuiRenderPrimitives.capabilityState.disableCapability(GL11.GL_DEPTH_TEST);
+                        OpenGlBackendHolder.backend.disableCapability(2929);
                     }
+                    BufferedGuiRenderPrimitives.capabilityState.setDepthWriteEnabled(depthWriteEnabled);
+                    OpenGlBackendHolder.backend.setDepthMask(depthWriteEnabled);
                 }
             } else {
                 for (BedPlateCountState countState : this.countStates.values()) {

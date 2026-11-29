@@ -224,7 +224,6 @@ implements EventListener {
         this.registerModules(Stream.of(new InvWalk()), ModManager::addMinecraft189Constraint);
         this.registerModules(Stream.of(new Backtrack()), ModManager::addBacktrackVersionConstraints);
         this.registerModules(Stream.of(new AutoFish(), new BedBreaker(), new AutoLadder(), new Clutch(), new FakeLag()), ModManager::addMinecraft1710Constraint);
-        this.registerModules(Stream.of(new BedPlates()), ModManager::addBedPlatesVersionConstraints);
         this.registerModules(Stream.of(new AntiBot()));
         this.registerModules(Stream.of(new Triggerbot(), new HitSwap(), new AutoMace(), new AutoAnchor(), new WindCharge(), new CrystalAura(), new AutoTotem(), new ShieldBreaker(), new PearlCatch()), ModManager::addMinecraft1214Constraint);
         // Spear lunging only exists from 1.21.11 on (spears + Lunge enchantment).
@@ -617,7 +616,4 @@ implements EventListener {
         return this.activeModuleList;
     }
 
-    private static void addBedPlatesVersionConstraints(ModRegistrationBuilder modRegistrationBuilder) {
-        modRegistrationBuilder.addVersionConstraints(ForgeVersion.MC_1_7_10.N(), ForgeVersion.MC_1_20_6.b());
-    }
 }
