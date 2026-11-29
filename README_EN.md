@@ -81,6 +81,12 @@ These controls are implemented and covered by headless tests, but have not yet b
 - BaseFinder and AimAssist likewise have headless tests but have not been validated in live Minecraft or on Donut SMP.
 - The new BaseFinder is registered for 1.21.11 and later supported mappings. Minecraft **26.3 is not supported**: its SDL3 input and changed render APIs require a separate port. Snapshots are outside the requested support scope.
 
+**Combat timing**
+
+- AimAssist reacquires without the old block-break cooldown, and clickers no longer add an extra fixed activation delay; configured delays, CPS pacing and game cooldowns still apply.
+- AutoMace and HitSwap's Stun Slam coordinate an axe attack and mace follow-up; ShieldBreaker uses the same swap ownership. Queued swap clicks are revalidated and canceled on reset where the modern click hook is available. Legacy ShieldBreaker uses a less precise same-target fallback.
+- These paths have headless state-machine and synthetic bytecode tests only. A local attack event is not confirmation that a server accepted a hit or broke a shield; test against the actual game and server.
+
 **GUI loader**
 
 - Integrated VapeLoader GUI (GDI+ self-drawn, English by default): process selection / injection progress / load complete
