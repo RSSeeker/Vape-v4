@@ -41,7 +41,26 @@ extends FrameHeaderComponent {
         return moduleCategoryFrameHeader.i;
     }
 
+    @Override
+    public boolean D(int x, int y) {
+        if (this.i instanceof VisibleModuleListFrame && ClientSettings.INSTANCE.isInevitableFavoriteEditor()) {
+            return this.getBounds().J(x, y);
+        }
+        return super.D(x, y);
+    }
+
     public void h() {
+        if (this.i instanceof VisibleModuleListFrame && ClientSettings.INSTANCE.isInevitableFavoriteEditor()) {
+            for (GuiComponent child : this.i.f()) {
+                if (child instanceof FrameHeaderComponent) continue;
+                if (child instanceof ModuleComponent) {
+                    ((ModuleComponent)child).collapseValueComponents();
+                    child.setVisible(!this.i.q());
+                } else child.setVisible(false);
+            }
+            this.i.l$src$V$1mibm4x();
+            return;
+        }
         if (ClientSettings.moduleSearchActive) {
             ClientSettings.moduleSearchActive = false;
             ClientSettings.refreshModuleCategoryHeaders();
@@ -101,6 +120,12 @@ extends FrameHeaderComponent {
 
     @Override
     public void H() {
+        if (this.i instanceof VisibleModuleListFrame && ClientSettings.INSTANCE.isInevitableFavoriteEditor()) {
+            for (GuiComponent child : this.f()) child.setVisible(false);
+            gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle.header("FAVORITES", "newfavorites",
+                    this.G$src$D$1b2f02a(), this.n(), this.A(), this.L());
+            return;
+        }
         SmoothFontRenderer smoothFontRenderer = this.getFontRenderer(0.9);
         double d = smoothFontRenderer.d(this.R);
         double d2 = this.n() + this.L() / 2.0 - d / 2.0 + 1.0;

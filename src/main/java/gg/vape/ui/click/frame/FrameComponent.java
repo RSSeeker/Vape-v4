@@ -444,6 +444,12 @@ extends GuiComponent {
     }
 
     public void z(boolean bl) {
+        if (this instanceof Frame && !(this instanceof gg.vape.ui.click.frame.impl.hud.HudModuleFrameBase)
+                && gg.vape.ui.click.frame.impl.inevitable.InevitableRenderScope.isActive()) {
+            gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle.panel(this.G$src$D$1b2f02a(), this.n(),
+                    this.A(), bl ? this.K : this.getComponentHeight());
+            return;
+        }
         double d = this.R ? 2.0 : 0.0;
         GuiRenderPrimitives.p(this.G$src$D$1b2f02a(), this.n(), this.A(), bl ? this.K + d : this.getComponentHeight() + d, this.getDisabledOverlayColor(), this.Q && this.j$src$Lgg_vape_ui_click_frame_FrameHeaderComponent_$175vsfc() != null, 1.5f, 1.0f, 8.0f, FrameComponent.J.u, this.NZ);
     }

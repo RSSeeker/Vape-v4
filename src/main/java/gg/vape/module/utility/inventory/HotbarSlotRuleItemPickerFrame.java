@@ -151,7 +151,7 @@ extends Frame {
             this.parentStackManager = null;
             this.parentSidecar = null;
         } else {
-            ClientSettings.INSTANCE.switchFrameStack(ClientSettings.mainStack);
+            ClientSettings.INSTANCE.switchFrameStack(ClientSettings.inevitableStack);
         }
     }
 

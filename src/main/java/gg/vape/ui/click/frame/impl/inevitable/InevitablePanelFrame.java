@@ -50,17 +50,20 @@ public final class InevitablePanelFrame extends Frame implements CollapsibleFram
                 () -> ClientSettings.INSTANCE.openInevitableTool(ProfilesSettingsFrame.class), null);
     }
     private void buildSettingsRows() {
-        addRow(() -> "Client settings", () -> false, () -> ClientSettings.INSTANCE.openClassicTools(ClientSettingsFrame.class), null);
-        addRow(() -> "Search modules", () -> false, () -> ClientSettings.INSTANCE.openClassicSearch(), null);
+        addRow(() -> "Client settings", () -> false, () -> ClientSettings.INSTANCE.openInevitableTool(ClientSettingsFrame.class), null);
+        addRow(() -> "Search modules", () -> false, () -> ClientSettings.INSTANCE.openInevitableSearch(), null);
         addRow(() -> ClientSettings.moduleSearchActive ? "Done editing" : "Edit hidden modules", () -> ClientSettings.moduleSearchActive, () -> {
             ClientSettings.moduleSearchActive = !ClientSettings.moduleSearchActive;
             ClientSettings.refreshModuleCategoryHeaders();
         }, null);
-        addRow(() -> "Favorites", () -> false, () -> ClientSettings.INSTANCE.openInevitableTool(VisibleModuleListFrame.class), null);
+        addRow(() -> ClientSettings.INSTANCE.isInevitableFavoritesOnly() ? "All modules" : "Favorites",
+                () -> ClientSettings.INSTANCE.isInevitableFavoritesOnly(),
+                () -> ClientSettings.INSTANCE.toggleInevitableFavorites(), null);
+        addRow(() -> "Arrange favorites", () -> false,
+                () -> ClientSettings.INSTANCE.openInevitableTool(VisibleModuleListFrame.class), null);
         addRow(() -> "HUD editor", () -> false, () -> ClientSettings.INSTANCE.openHudEditor(), null);
         addRow(() -> "Macros", () -> false, () -> ClientSettings.INSTANCE.openInevitableTool(FrameMacros.class), null);
         addRow(() -> "Friends", () -> false, () -> ClientSettings.INSTANCE.openInevitableTool(OnlineFriendsFrame.class), null);
-        addRow(() -> "Classic tools", () -> false, () -> ClientSettings.INSTANCE.openClassicTools(null), null);
         addRow(() -> "Reset layout", () -> false, () -> ClientSettings.inevitableStack.resetLayout(), null);
     }
     @Override public void A$src$V$4ceaf0() {
@@ -83,7 +86,7 @@ public final class InevitablePanelFrame extends Frame implements CollapsibleFram
         }
         this.l$src$V$1mibm4x();
     }
-    @Override public String getName() { return "Inevitable." + this.kind.name(); }
+    @Override public String getName() { return "Inevitable.v2." + this.kind.name(); }
     @Override public boolean q() { return this.collapsed; }
     @Override public void w() {
         this.collapsed = !this.collapsed;

@@ -72,11 +72,21 @@ jobs:
         run: |
           $classes = Join-Path $env:RUNNER_TEMP 'inevitable-layout-tests'
           New-Item -ItemType Directory -Force -Path $classes | Out-Null
-          & javac --release 8 -encoding UTF-8 -d $classes src/main/java/gg/vape/ui/click/frame/impl/inevitable/InevitableLayout.java src/main/java/gg/vape/ui/click/frame/impl/inevitable/InevitableCategory.java src/main/java/gg/vape/ui/click/frame/impl/inevitable/InevitableRenderScope.java tools/tests/InevitableLayoutTest.java
+          & javac --release 8 -encoding UTF-8 -d $classes src/main/java/gg/vape/ui/click/frame/impl/inevitable/InevitableLayout.java src/main/java/gg/vape/ui/click/frame/impl/inevitable/InevitableCategory.java src/main/java/gg/vape/ui/click/frame/impl/inevitable/InevitableSearch.java src/main/java/gg/vape/ui/click/frame/impl/inevitable/InevitableRenderScope.java src/main/java/gg/vape/utils/render/BlurCaptureGeometry.java tools/tests/InevitableLayoutTest.java
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & java -cp $classes InevitableLayoutTest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & python -B -X utf8 tools/tests/run_inevitable_lifecycle_tests.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & python -B -X utf8 tools/tests/run_inevitable_module_tests.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & python -B -X utf8 tools/tests/run_profile_ui_lifecycle_tests.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & python -B -X utf8 tools/tests/run_inevitable_render_tests.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & python -B -X utf8 tools/tests/run_item_capture_tests.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & python -B -X utf8 tools/tests/run_entity_capture_tests.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & python -B -X utf8 tools/tests/run_public_profile_connection_tests.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -131,6 +141,8 @@ jobs:
           $gson = @(Get-ChildItem -Path $gsonRoot -Filter 'gson-2.10.1.jar' -File -Recurse)
           if ($gson.Count -ne 1) { throw 'Expected the single Gradle-resolved Gson 2.10.1 JAR.' }
           & python -B -X utf8 tools/tests/run_value_profile_tests.py --gson $gson[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & python -B -X utf8 tools/tests/run_favorites_metadata_tests.py --gson $gson[0].FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & python -B -X utf8 tools/tests/run_profile_integration_tests.py --gson $gson[0].FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -118,6 +118,15 @@ extends FrameHeaderComponent {
         this.addEntry(new FrameToolbarEntry(component));
     }
 
+    @Override
+    public void H() {
+        if (gg.vape.ui.click.frame.impl.inevitable.InevitableRenderScope.isActive()) {
+            gg.vape.utils.render.GuiRenderPrimitives.C(this.G$src$D$1b2f02a() + 4.0,
+                    this.n() + this.L() - 0.5, Math.max(0.0, this.A() - 8.0), 0.35,
+                    gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle.SEPARATOR);
+        }
+    }
+
     public void setDefaultIconScale(float defaultIconScale) {
         this.defaultIconScale = defaultIconScale;
         if (!this.showingBackNavigation) {

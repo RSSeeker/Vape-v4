@@ -1,5 +1,6 @@
 package gg.vape.module.utility.inventory;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import gg.vape.config.ConfigJsonUtils;
@@ -17,12 +18,42 @@ extends Value<List<HotbarSlotRule>, HotbarSlotRuleValue> {
     private HotbarSlotRuleEditorComponent editor;
     @Nullable
     private JsonObject pendingData;
+    private List<HotbarSlotRule> pendingRules = new ArrayList<HotbarSlotRule>();
 
     public List<HotbarSlotRule> getRules() {
-        if (this.editor == null || this.editor.getSelectedGroup() == null) {
+        if (this.editor == null) return this.pendingRules;
+        // Invalid data is preserved for round-tripping, but must not run an
+        // unrelated previous profile's rules while the editor is blocked.
+        if (this.pendingData != null || this.editor.getSelectedGroup() == null) {
             return new ArrayList<HotbarSlotRule>();
         }
         return this.editor.getSelectedGroup().getRules();
+    }
+
+    /** Decode the selected hotbar without constructing GUI controls on a game tick. */
+    private static List<HotbarSlotRule> readPendingRules(JsonObject data) {
+        List<List<HotbarSlotRule>> groups = new ArrayList<List<HotbarSlotRule>>();
+        try {
+            JsonArray panels = data.has("panels") ? data.getAsJsonArray("panels") : new JsonArray();
+            if (panels == null) return new ArrayList<HotbarSlotRule>();
+            int selected = data.has("selected") && !data.get("selected").isJsonNull()
+                    ? data.get("selected").getAsInt() : 0;
+            for (JsonElement panel : panels) {
+                JsonArray slots = panel.getAsJsonObject().getAsJsonArray("hotbars");
+                if (slots == null || slots.size() > 9) return new ArrayList<HotbarSlotRule>();
+                List<HotbarSlotRule> rules = new ArrayList<HotbarSlotRule>();
+                for (int i = 0; i < 9; ++i) {
+                    HotbarSlotRule rule = new HotbarSlotRule(0);
+                    if (i < slots.size()) rule.loadJson(slots.get(i).getAsJsonObject());
+                    rules.add(rule);
+                }
+                groups.add(rules);
+            }
+            if (!groups.isEmpty()) return groups.get(Math.max(0, Math.min(selected, groups.size() - 1)));
+        } catch (RuntimeException invalid) {
+            // Match the editor's all-or-nothing loading behavior.
+        }
+        return new ArrayList<HotbarSlotRule>();
     }
 
     public HotbarSlotRuleValue createCopy() {
@@ -41,8 +72,10 @@ extends Value<List<HotbarSlotRule>, HotbarSlotRuleValue> {
     public void setEditor(HotbarSlotRuleEditorComponent editor) {
         this.editor = editor;
         if (this.pendingData != null) {
-            if (editor.loadJson(this.pendingData)) this.pendingData = null;
-            else editor.blockInvalidData();
+            if (editor.loadJson(this.pendingData)) {
+                this.pendingData = null;
+                this.pendingRules = new ArrayList<HotbarSlotRule>();
+            } else editor.blockInvalidData();
         }
     }
 
@@ -56,8 +89,10 @@ extends Value<List<HotbarSlotRule>, HotbarSlotRuleValue> {
         if (!this.matchesJsonId(jsonObject)) return false;
         if (this.editor != null && this.editor.loadJson(jsonObject)) {
             this.pendingData = null;
+            this.pendingRules = new ArrayList<HotbarSlotRule>();
         } else {
             this.pendingData = ConfigJsonUtils.deepCopy(jsonObject);
+            this.pendingRules = readPendingRules(this.pendingData);
             if (this.editor != null) this.editor.blockInvalidData();
         }
         return true;
@@ -85,6 +120,7 @@ extends Value<List<HotbarSlotRule>, HotbarSlotRuleValue> {
     public void reset() {
         if (!this.isResettable()) return;
         this.pendingData = null;
+        this.pendingRules = new ArrayList<HotbarSlotRule>();
         if (this.editor != null) this.editor.loadJson(new JsonObject());
         super.reset();
     }

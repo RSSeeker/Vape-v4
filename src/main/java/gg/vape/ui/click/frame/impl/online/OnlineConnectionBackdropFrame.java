@@ -20,7 +20,7 @@ extends Frame {
         int screenWidth = Minecraft.J();
         int screenHeight = Minecraft.h();
         GuiRenderPrimitives.y(0.0f, 0.0f, screenWidth, screenHeight, new Color(0, 0, 0, 100));
-        this.backgroundBlurRenderer.setDimensions(screenWidth, screenHeight);
+        this.backgroundBlurRenderer.setFramebufferDimensions(screenWidth, screenHeight);
         int blurRadius = 20;
         this.backgroundBlurRenderer.renderBlur(0, 0, blurRadius, 0.0f);
     }

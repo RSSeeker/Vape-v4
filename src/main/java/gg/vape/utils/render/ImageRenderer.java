@@ -154,6 +154,7 @@ public class ImageRenderer {
     }
 
     public static void preloadResources() {
+        ImageRenderer.loadResource("inevitable-wordmark", true, false);
         ImageRenderer.loadResource("vapelogo", true, false);
         ImageRenderer.loadResource("v4", true, false);
         ImageRenderer.loadResource("lmb", true, false);

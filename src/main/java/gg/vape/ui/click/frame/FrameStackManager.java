@@ -22,6 +22,26 @@ public class FrameStackManager {
         this.I.remove(frame);
     }
 
+    /** Detach a popup and its descendants from every stack that can own them.
+     * Call on the UI thread, so a delayed close cannot target the wrong stack. */
+    public static void removePopupTree(PopupFrame popup, Iterable<FrameStackManager> stacks) {
+        if (popup == null) return;
+        removeOwnedPopups(popup, stacks);
+        for (FrameStackManager stack : stacks) {
+            if (stack != null) stack.m(popup);
+        }
+        Frame owner = popup.Q$src$Lgg_vape_ui_click_frame_Frame_$1y8ivjg();
+        if (owner != null) owner.s$src$Ljava_util_ArrayList_$1a2240q().remove(popup);
+    }
+
+    /** Remove an owner's popup trees before their ownership links are cleared. */
+    public static void removeOwnedPopups(Frame owner, Iterable<FrameStackManager> stacks) {
+        if (owner == null) return;
+        for (PopupFrame popup : new ArrayList<PopupFrame>(owner.s$src$Ljava_util_ArrayList_$1a2240q())) {
+            removePopupTree(popup, stacks);
+        }
+    }
+
     public void R(Frame frame, Frame frame2) {
         if (!this.I.contains(frame) || !this.I.contains(frame2)) {
             return;

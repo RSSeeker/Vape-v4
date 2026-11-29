@@ -63,6 +63,14 @@ is an integrity check, not evidence that the EXE or DLL is safe.
 - Command-line injector: `InevitableClientV1.exe -nogui [pid]` — without a pid it opens the process picker; with a pid it injects directly
 - After injection, press RIGHT SHIFT (default) in-game to open the module GUI
 
+### Click GUI controls
+
+The first row contains Combat, Movement, Visual, Utility, Profiles and Settings; World, Inventory, Minigames, Other and Extensions are in a second row. The grouping is visual only and does not rename saved module categories. Drag a header to reposition a panel, right-click it to collapse, and scroll long panels. Settings → Reset layout restores the automatic grid.
+
+Left-click a module to toggle it; right-click the row or use its arrow to open its values. The expanded row has a favorite star, and the bind control appears when hovered or expanded. Ctrl-F or Settings → Search modules filters the same panels. Settings also provides hidden-module editing, favorites, macros, friends, client settings and the HUD editor. Profiles lists visible profiles and opens their management screen.
+
+These controls are implemented and covered by headless tests, but have not yet been verified in Minecraft; rendering, input, blur and nested editor behavior may differ in game.
+
 ## Features
 
 **GUI loader**

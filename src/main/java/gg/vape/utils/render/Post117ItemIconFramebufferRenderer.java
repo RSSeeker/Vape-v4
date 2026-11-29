@@ -32,6 +32,7 @@ import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.util.List;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL30;
 
 public class Post117ItemIconFramebufferRenderer
@@ -40,130 +41,86 @@ implements ItemIconRenderBackend {
 
     @Override
     public void capture(ItemStack itemStack, float scale) {
-        RenderBatchManager.getInstance().flushGuiBatches(0.0f);
-        int iconWidth = 32;
-        int iconHeight = 32;
-        int previousFramebufferId = GL11.glGetInteger((int)36006);
-        int previousTextureId = GL11.glGetInteger((int)32873);
-        boolean scissorEnabled = GL11.glIsEnabled((int)3089);
-        if (scissorEnabled) {
-            OpenGlBackendHolder.backend.disableCapability(3089);
-            ByteBuffer viewportBytes = ByteBuffer.allocateDirect(64);
-            viewportBytes.order(ByteOrder.nativeOrder());
-            IntBuffer viewport = viewportBytes.asIntBuffer();
-            gg.vape.wrapper.impl.GL11.X(2978, viewport);
-            this.framebuffer = new GlFramebuffer(iconWidth, iconHeight, true);
-            this.framebuffer.bind(true);
-            GL11.glClearColor((float)0.0f, (float)0.0f, (float)0.0f, (float)0.0f);
-            GL11.glClear((int)16384);
-            GL11.glClear((int)256);
-            GlStateManager.enableDepth();
-            GlStateManager.enableBlend();
-            MatrixStack renderMatrixStack = MatrixStack.A();
-            renderMatrixStack.H();
-            float guiScale = Minecraft.p().k(Minecraft.gameSettings().T(), false);
-            float inverseGuiScale = 1.0f / guiScale;
-            renderMatrixStack.S(inverseGuiScale, inverseGuiScale, inverseGuiScale);
-            renderMatrixStack.S((float)Minecraft.J() / 32.0f, (float)Minecraft.h() / 32.0f, 0.0f);
-            OpenGlBackendHolder.backend.pushMatrix();
-            if (ForgeVersion.MC_1_20_6.d()) {
-                RenderItemTextBridge itemRenderState;
-                Object matrixHandle;
-                if (ForgeVersion.MC_1_21_6.d()) {
-                    matrixHandle = Matrix4fHandle.b(16);
-                    itemRenderState = RenderItemTextBridge.l((Matrix4fHandle)matrixHandle);
-                } else {
-                    itemRenderState = RenderItemTextBridge.t(renderMatrixStack);
+        // A cache miss can flush while a scaled GUI is being drawn. Preserve
+        // its matrix stack *before* the flush, which otherwise replaces it.
+        RenderMatrixStack previousStack = BufferedGuiRenderPrimitives.matrixStack;
+        RenderMatrix4f previousProjection = BufferedGuiRenderPrimitives.projectionMatrix;
+        RenderMatrix4f previousView = BufferedGuiRenderPrimitives.viewMatrix;
+        GlScissorRect previousScissor = BufferedGuiRenderPrimitives.scissorRect;
+        WorldOverlayGlState previousRasterState = WorldOverlayGlState.capture();
+        int drawFramebuffer = GL11.glGetInteger(36006);
+        int readFramebuffer = GL11.glGetInteger(36010);
+        int previousVertexArray = GL11.glGetInteger(34229);
+        int previousProgram = GL11.glGetInteger(35725);
+        int previousArrayBuffer = GL11.glGetInteger(34964);
+        int previousElementBuffer = GL11.glGetInteger(34965);
+        int previousUnit = GL11.glGetInteger(34016);
+        GL13.glActiveTexture(33984);
+        int previousTexture = GL11.glGetInteger(32873);
+        GL13.glActiveTexture(previousUnit);
+        boolean scissorEnabled = GL11.glIsEnabled(3089);
+        IntBuffer viewport = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder()).asIntBuffer();
+        IntBuffer scissor = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder()).asIntBuffer();
+        IntBuffer colorMask = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder()).asIntBuffer();
+        java.nio.FloatBuffer clearColor = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        gg.vape.wrapper.impl.GL11.X(2978, viewport); // GL_VIEWPORT
+        gg.vape.wrapper.impl.GL11.X(3088, scissor); // GL_SCISSOR_BOX
+        gg.vape.wrapper.impl.GL11.X(3107, colorMask); // GL_COLOR_WRITEMASK
+        gg.vape.wrapper.impl.GL11.G(3106, clearColor); // GL_COLOR_CLEAR_VALUE
+        boolean completed = false;
+        try {
+            // Flush with the caller's original active unit, then isolate our
+            // matrix stack even when that flush had no queued batches.
+            RenderBatchManager.getInstance().flushGuiBatches(0.0f);
+            BufferedGuiRenderPrimitives.matrixStack = new RenderMatrixStack();
+            GL13.glActiveTexture(33984);
+            completed = this.captureInternal(itemStack);
+        } finally {
+            try {
+                if (!completed && this.framebuffer != null) {
+                    try { this.framebuffer.delete(); } catch (Throwable ignored) {}
+                    this.framebuffer = null;
                 }
-                if (ForgeVersion.MC_1_21_6.d()) {
-                    itemRenderState.S().reset();
-                }
-                ItemStackRenderUtils.renderItemOverlay(itemRenderState, itemStack, 0, -100);
-                if (ForgeVersion.MC_1_21_10.d()) {
-                    float maxV;
-                    float maxU;
-                    int renderTargetTextureId;
-                    Object renderTarget;
-                    Wrapper renderTargetHandle;
-                    List<String> fogEntries = itemRenderState.S().getFogMode().getItemStates();
-                    if (fogEntries == null || fogEntries.isEmpty()) {
-                        OpenGlBackendHolder.backend.popMatrix();
-                        return;
-                    }
-                    StringTextComponent renderTargetName = new StringTextComponent(fogEntries.get(fogEntries.size() - 1));
-                    RenderBufferBridge renderBuffer = Minecraft.m$src$Lgg_vape_wrapper_impl_EntityRenderer_$13begmf().V();
-                    renderBuffer.j();
-                    Post117RenderPhaseCompat.applyRenderPhaseCompat();
-                    if (ForgeVersion.MC_26_1.d()) {
-                        renderTargetHandle = renderBuffer.P();
-                        renderTarget = renderTargetHandle.isNull() ? null : ((BlockStateContainerBridge)renderTargetHandle)
-                                .getOrUpdate(renderTargetName.getItemStackRenderState());
-                        renderTargetTextureId = renderTargetHandle.isNull() ? -1 : ((BlockStateContainerBridge)renderTargetHandle).getTextureId();
-                    } else {
-                        renderTarget = renderBuffer.p().get(
-                                renderTargetName.getItemStackRenderState().getModelIdentity());
-                        int resolvedTextureId = renderTargetTextureId = renderBuffer.F().isNull() ? -1 : renderBuffer.F().getId();
-                    }
-                    if (renderTarget == null || renderTargetTextureId == -1) {
-                        OpenGlBackendHolder.backend.popMatrix();
-                        return;
-                    }
-                    renderTargetHandle = new MainWindow(renderTarget);
-                    float minU = ((MainWindow)renderTargetHandle).q();
-                    float minV = ((MainWindow)renderTargetHandle).r();
-                    if (ForgeVersion.MC_26_1.d()) {
-                        maxU = ((MainWindow)renderTargetHandle).i();
-                        maxV = ((MainWindow)renderTargetHandle).A();
-                    } else {
-                        int guiScaleFactor = Minecraft.p().P();
-                        int pixelOffset = 16 * guiScaleFactor;
-                        int renderTargetSize = renderBuffer.L(pixelOffset);
-                        maxU = minU + (float)pixelOffset / (float)renderTargetSize;
-                        maxV = minV + (float)(-pixelOffset) / (float)renderTargetSize;
-                    }
-                    this.framebuffer.bind(true);
-                    GL11.glColorMask((boolean)true, (boolean)true, (boolean)true, (boolean)true);
-                    GlScissorRect previousScissorRect = BufferedGuiRenderPrimitives.scissorRect;
-                    BufferedGuiRenderPrimitives.scissorRect = null;
-                    RenderBatchBuilder batchBuilder = new RenderBatchBuilder().setTexture(new GlImageTexture(renderTargetTextureId)).addTexturedRect(0.0f, 0.0f, iconWidth, iconHeight, iconWidth, iconHeight, minU, minV, maxU, maxV, Color.WHITE);
-                    BufferedGuiRenderPrimitives.projectionMatrix = new RenderMatrix4f().setIdentity().setOrthographic(0.0f, iconWidth, iconHeight, 0.0f, -21000.0f, 21000.0f);
-                    RenderBatchManager batchManager = RenderBatchManager.getInstance();
-                    batchManager.queueGuiBatch(batchBuilder);
-                    batchManager.setFramebufferOverride(this.framebuffer.framebufferId);
-                    batchManager.flushGuiBatches(0.0f, false);
-                    batchManager.restoreFramebufferOverride();
-                    BufferedGuiRenderPrimitives.scissorRect = previousScissorRect;
-                    OpenGlBackendHolder.backend.popMatrix();
-                }
-            } else {
-                // Pre-1.20.6 (1.16.5, 1.20.1) path: RenderItem.a can throw on 1.20.1
-                // (getBakedModel/legacy zLevel mappings not wired). Swallow so the
-                // framebuffer/viewport/texture restore below always runs.
+                GL30.glBindFramebuffer(36009, drawFramebuffer);
+                GL30.glBindFramebuffer(36008, readFramebuffer);
+                GL11.glViewport(viewport.get(0), viewport.get(1), viewport.get(2), viewport.get(3));
+                GL11.glScissor(scissor.get(0), scissor.get(1), scissor.get(2), scissor.get(3));
+                GL11.glColorMask(colorMask.get(0) != 0, colorMask.get(1) != 0,
+                        colorMask.get(2) != 0, colorMask.get(3) != 0);
+                GL11.glClearColor(clearColor.get(0), clearColor.get(1), clearColor.get(2), clearColor.get(3));
+                GL30.glBindVertexArray(previousVertexArray);
+                org.lwjgl.opengl.GL20.glUseProgram(previousProgram);
+                org.lwjgl.opengl.GL15.glBindBuffer(34962, previousArrayBuffer);
+                org.lwjgl.opengl.GL15.glBindBuffer(34963, previousElementBuffer);
+                GL13.glActiveTexture(33984);
+                // Update the game's cache when available, then force the raw
+                // binding in case a Minecraft renderer made an untracked bind.
+                GlStateManager.bindTexture(previousTexture);
+                GL11.glBindTexture(3553, previousTexture);
+                GL13.glActiveTexture(previousUnit);
+                if (scissorEnabled) GL11.glEnable(3089); else GL11.glDisable(3089);
+            } finally {
                 try {
-                    RenderItem renderItem = Minecraft.v();
-                    renderItem.a(itemStack, 0, 0, renderMatrixStack);
-                }
-                catch (Throwable throwable) {
-                    Vape.logThrowable(throwable);
+                    previousRasterState.restore(true);
+                } finally {
+                    BufferedGuiRenderPrimitives.scissorRect = previousScissor;
+                    BufferedGuiRenderPrimitives.projectionMatrix = previousProjection;
+                    BufferedGuiRenderPrimitives.viewMatrix = previousView;
+                    BufferedGuiRenderPrimitives.matrixStack = previousStack;
                 }
             }
-            this.framebuffer.bindColorTexture();
-            this.framebuffer.unbind();
-            GL11.glViewport((int)viewport.get(0), (int)viewport.get(1), (int)viewport.get(2), (int)viewport.get(3));
-            GL30.glBindFramebuffer((int)36160, (int)previousFramebufferId);
-            GlStateManager.bindTexture(previousTextureId);
-            OpenGlBackendHolder.backend.enableCapability(3089);
-            return;
         }
-        ByteBuffer viewportBytes = ByteBuffer.allocateDirect(64);
-        viewportBytes.order(ByteOrder.nativeOrder());
-        IntBuffer viewport = viewportBytes.asIntBuffer();
-        gg.vape.wrapper.impl.GL11.X(2978, viewport);
+    }
+
+    private boolean captureInternal(ItemStack itemStack) {
+        int iconWidth = 32;
+        int iconHeight = 32;
+        if (GL11.glIsEnabled(3089)) OpenGlBackendHolder.backend.disableCapability(3089);
         this.framebuffer = new GlFramebuffer(iconWidth, iconHeight, true);
         this.framebuffer.bind(true);
-        GL11.glClearColor((float)0.0f, (float)0.0f, (float)0.0f, (float)0.0f);
-        GL11.glClear((int)16384);
-        GL11.glClear((int)256);
+        GL11.glColorMask(true, true, true, true);
+        GL11.glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        GL11.glClear(16384 | 256);
         GlStateManager.enableDepth();
         GlStateManager.enableBlend();
         MatrixStack renderMatrixStack = MatrixStack.A();
@@ -173,93 +130,77 @@ implements ItemIconRenderBackend {
         renderMatrixStack.S(inverseGuiScale, inverseGuiScale, inverseGuiScale);
         renderMatrixStack.S((float)Minecraft.J() / 32.0f, (float)Minecraft.h() / 32.0f, 0.0f);
         OpenGlBackendHolder.backend.pushMatrix();
-        if (ForgeVersion.MC_1_20_6.d()) {
-            RenderItemTextBridge itemRenderState;
-            Object matrixHandle;
-            if (ForgeVersion.MC_1_21_6.d()) {
-                matrixHandle = Matrix4fHandle.b(16);
-                itemRenderState = RenderItemTextBridge.l((Matrix4fHandle)matrixHandle);
+        try {
+            if (ForgeVersion.MC_1_20_6.d()) {
+                RenderItemTextBridge itemRenderState = ForgeVersion.MC_1_21_6.d()
+                        ? RenderItemTextBridge.l(Matrix4fHandle.b(16))
+                        : RenderItemTextBridge.t(renderMatrixStack);
+                if (ForgeVersion.MC_1_21_6.d()) itemRenderState.S().reset();
+                ItemStackRenderUtils.renderItemOverlay(itemRenderState, itemStack, 0, -100);
+                if (ForgeVersion.MC_1_21_10.d()) {
+                    List<String> fogEntries = itemRenderState.S().getFogMode().getItemStates();
+                    if (fogEntries == null || fogEntries.isEmpty()) return false;
+                    StringTextComponent renderTargetName = new StringTextComponent(fogEntries.get(fogEntries.size() - 1));
+                    RenderBufferBridge renderBuffer = Minecraft.m$src$Lgg_vape_wrapper_impl_EntityRenderer_$13begmf().V();
+                    renderBuffer.j();
+                    Post117RenderPhaseCompat.applyRenderPhaseCompat();
+                    Object renderTarget;
+                    int renderTargetTextureId;
+                    if (ForgeVersion.MC_26_1.d()) {
+                        Wrapper renderTargetHandle = renderBuffer.P();
+                        renderTarget = renderTargetHandle.isNull() ? null : ((BlockStateContainerBridge)renderTargetHandle)
+                                .getOrUpdate(renderTargetName.getItemStackRenderState());
+                        renderTargetTextureId = renderTargetHandle.isNull() ? -1 : ((BlockStateContainerBridge)renderTargetHandle).getTextureId();
+                    } else {
+                        renderTarget = renderBuffer.p().get(renderTargetName.getItemStackRenderState().getModelIdentity());
+                        renderTargetTextureId = renderBuffer.F().isNull() ? -1 : renderBuffer.F().getId();
+                    }
+                    if (renderTarget == null || renderTargetTextureId == -1) return false;
+                    MainWindow renderTargetHandle = new MainWindow(renderTarget);
+                    float minU = renderTargetHandle.q();
+                    float minV = renderTargetHandle.r();
+                    float maxU, maxV;
+                    if (ForgeVersion.MC_26_1.d()) {
+                        maxU = renderTargetHandle.i();
+                        maxV = renderTargetHandle.A();
+                    } else {
+                        int pixelOffset = 16 * Minecraft.p().P();
+                        int renderTargetSize = renderBuffer.L(pixelOffset);
+                        maxU = minU + (float)pixelOffset / (float)renderTargetSize;
+                        maxV = minV + (float)(-pixelOffset) / (float)renderTargetSize;
+                    }
+                    this.framebuffer.bind(true);
+                    BufferedGuiRenderPrimitives.scissorRect = null;
+                    BufferedGuiRenderPrimitives.projectionMatrix = new RenderMatrix4f().setIdentity()
+                            .setOrthographic(0.0f, iconWidth, iconHeight, 0.0f, -21000.0f, 21000.0f);
+                    BufferedGuiRenderPrimitives.viewMatrix = new RenderMatrix4f().setIdentity();
+                    RenderBatchBuilder batchBuilder = new RenderBatchBuilder().setTexture(new GlImageTexture(renderTargetTextureId))
+                            .addTexturedRect(0.0f, 0.0f, iconWidth, iconHeight, iconWidth, iconHeight, minU, minV, maxU, maxV, Color.WHITE);
+                    RenderBatchManager batchManager = RenderBatchManager.getInstance();
+                    batchManager.queueGuiBatch(batchBuilder);
+                    batchManager.setFramebufferOverride(this.framebuffer.framebufferId);
+                    try {
+                        batchManager.flushGuiBatches(0.0f, false);
+                    } finally {
+                        batchManager.restoreFramebufferOverride();
+                    }
+                }
             } else {
-                itemRenderState = RenderItemTextBridge.t(renderMatrixStack);
-            }
-            if (ForgeVersion.MC_1_21_6.d()) {
-                itemRenderState.S().reset();
-            }
-            ItemStackRenderUtils.renderItemOverlay(itemRenderState, itemStack, 0, -100);
-            if (ForgeVersion.MC_1_21_10.d()) {
-                float maxV;
-                float maxU;
-                int renderTargetTextureId;
-                Object renderTarget;
-                Wrapper renderTargetHandle;
-                List<String> fogEntries = itemRenderState.S().getFogMode().getItemStates();
-                if (fogEntries == null || fogEntries.isEmpty()) {
-                    OpenGlBackendHolder.backend.popMatrix();
-                    return;
+                // Mappings on older versions can be incomplete. Do not retain
+                // a blank framebuffer when Minecraft's item renderer fails.
+                try {
+                    RenderItem renderItem = Minecraft.v();
+                    renderItem.a(itemStack, 0, 0, renderMatrixStack);
+                } catch (Throwable throwable) {
+                    Vape.logThrowable(throwable);
+                    return false;
                 }
-                StringTextComponent renderTargetName = new StringTextComponent(fogEntries.get(fogEntries.size() - 1));
-                RenderBufferBridge renderBuffer = Minecraft.m$src$Lgg_vape_wrapper_impl_EntityRenderer_$13begmf().V();
-                renderBuffer.j();
-                Post117RenderPhaseCompat.applyRenderPhaseCompat();
-                if (ForgeVersion.MC_26_1.d()) {
-                    renderTargetHandle = renderBuffer.P();
-                    renderTarget = renderTargetHandle.isNull() ? null : ((BlockStateContainerBridge)renderTargetHandle)
-                            .getOrUpdate(renderTargetName.getItemStackRenderState());
-                    renderTargetTextureId = renderTargetHandle.isNull() ? -1 : ((BlockStateContainerBridge)renderTargetHandle).getTextureId();
-                } else {
-                    renderTarget = renderBuffer.p().get(
-                            renderTargetName.getItemStackRenderState().getModelIdentity());
-                    int resolvedTextureId = renderTargetTextureId = renderBuffer.F().isNull() ? -1 : renderBuffer.F().getId();
-                }
-                if (renderTarget == null || renderTargetTextureId == -1) {
-                    OpenGlBackendHolder.backend.popMatrix();
-                    return;
-                }
-                renderTargetHandle = new MainWindow(renderTarget);
-                float minU = ((MainWindow)renderTargetHandle).q();
-                float minV = ((MainWindow)renderTargetHandle).r();
-                if (ForgeVersion.MC_26_1.d()) {
-                    maxU = ((MainWindow)renderTargetHandle).i();
-                    maxV = ((MainWindow)renderTargetHandle).A();
-                } else {
-                    int guiScaleFactor = Minecraft.p().P();
-                    int pixelOffset = 16 * guiScaleFactor;
-                    int renderTargetSize = renderBuffer.L(pixelOffset);
-                    maxU = minU + (float)pixelOffset / (float)renderTargetSize;
-                    maxV = minV + (float)(-pixelOffset) / (float)renderTargetSize;
-                }
-                this.framebuffer.bind(true);
-                GL11.glColorMask((boolean)true, (boolean)true, (boolean)true, (boolean)true);
-                GlScissorRect previousScissorRect = BufferedGuiRenderPrimitives.scissorRect;
-                BufferedGuiRenderPrimitives.scissorRect = null;
-                RenderBatchBuilder batchBuilder = new RenderBatchBuilder().setTexture(new GlImageTexture(renderTargetTextureId)).addTexturedRect(0.0f, 0.0f, iconWidth, iconHeight, iconWidth, iconHeight, minU, minV, maxU, maxV, Color.WHITE);
-                BufferedGuiRenderPrimitives.projectionMatrix = new RenderMatrix4f().setIdentity().setOrthographic(0.0f, iconWidth, iconHeight, 0.0f, -21000.0f, 21000.0f);
-                RenderBatchManager batchManager = RenderBatchManager.getInstance();
-                batchManager.queueGuiBatch(batchBuilder);
-                batchManager.setFramebufferOverride(this.framebuffer.framebufferId);
-                batchManager.flushGuiBatches(0.0f, false);
-                batchManager.restoreFramebufferOverride();
-                BufferedGuiRenderPrimitives.scissorRect = previousScissorRect;
-                OpenGlBackendHolder.backend.popMatrix();
             }
-        } else {
-            // Pre-1.20.6 (1.16.5, 1.20.1) path: RenderItem.a can throw on 1.20.1.
-            // Swallow so the framebuffer/viewport/texture restore below always runs.
-            try {
-                RenderItem renderItem = Minecraft.v();
-                renderItem.a(itemStack, 0, 0, renderMatrixStack);
-            }
-            catch (Throwable throwable) {
-                Vape.logThrowable(throwable);
-            }
+            return true;
+        } finally {
+            OpenGlBackendHolder.backend.popMatrix();
         }
-        this.framebuffer.bindColorTexture();
-        this.framebuffer.unbind();
-        GL11.glViewport((int)viewport.get(0), (int)viewport.get(1), (int)viewport.get(2), (int)viewport.get(3));
-        GL30.glBindFramebuffer((int)36160, (int)previousFramebufferId);
-        GlStateManager.bindTexture(previousTextureId);
     }
-
 
     @Override
     public void renderQueued(float x, float y, int width, int height, float opacity, boolean worldSpace) {
@@ -285,7 +226,7 @@ implements ItemIconRenderBackend {
 
     @Override
     public void dispose() {
-        this.framebuffer.delete();
+        if (this.framebuffer != null) this.framebuffer.delete();
         this.framebuffer = null;
     }
 }

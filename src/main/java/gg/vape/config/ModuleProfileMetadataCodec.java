@@ -54,8 +54,14 @@ public class ModuleProfileMetadataCodec {
 
     public void loadJson(JsonObject object) {
         if (object.has("modules")) {
-            this.selectedModules.clear();
             JsonArray modulesJson = object.get("modules").getAsJsonArray();
+            // A profile replaces the favorites list, not just its ordering.
+            // Clear the old flags as well, or the new panel filter and stars
+            // keep showing modules that belonged to the previous profile.
+            for (Mod module : this.selectedModules) {
+                if (module != null) module.setFavorite(false);
+            }
+            this.selectedModules.clear();
             for (JsonElement moduleElement : modulesJson) {
                 Mod module = Vape.INSTANCE.getModManager().getMod(moduleElement.getAsString());
                 if (module == null) continue;

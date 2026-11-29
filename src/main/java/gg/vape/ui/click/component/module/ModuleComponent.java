@@ -224,7 +224,12 @@ extends InteractiveComponent {
 
     @Override
     public void H() {
-        if (this.categoryFrame instanceof InevitableModuleFrame) {
+        if (this.categoryFrame instanceof InevitableModuleFrame
+                || this.favoriteMode && ClientSettings.INSTANCE.isInevitableFavoriteEditor()) {
+            if (this.dragging) {
+                this.updateDragPosition();
+                this.updateDragOrder();
+            }
             this.renderInevitableRow();
             return;
         }
@@ -377,11 +382,23 @@ extends InteractiveComponent {
         this.removeFavoriteButton.setVisible(false);
         this.dragHandleButton.setVisible(false);
         double right = x + this.A() - 5.0;
+        double left = x + 8.0;
         if (editingVisibility) {
-            this.toggleBounds = new RectData(x, y, this.A(), height);
+            this.toggleBounds = this.favoriteMode ? null : new RectData(x, y, this.A(), height);
             this.settingsButton.setVisible(false);
             this.favoriteButton.setVisible(false);
             this.bindInput.setVisible(false);
+            if (this.favoriteMode) {
+                this.removeFavoriteButton.setVisible(true);
+                this.removeFavoriteButton.K(x + 5.0);
+                this.removeFavoriteButton.S(y);
+                this.removeFavoriteButton.Y(height);
+                this.dragHandleButton.setVisible(true);
+                this.dragHandleButton.K(x + 21.0);
+                this.dragHandleButton.S(y);
+                this.dragHandleButton.Y(height);
+                left = x + 39.0;
+            }
         } else {
             this.toggleBounds = null;
             this.settingsButton.setVisible(true);
@@ -418,7 +435,6 @@ extends InteractiveComponent {
         }
         SmoothFontRenderer font = this.getFontRenderer(this.fontScale);
         String label = this.statusText != null && !editingVisibility ? this.statusText : this.module.getName();
-        double left = x + 8.0;
         RenderUtils.m(left, y, Math.max(0.0, right - left - 1.0), height);
         try {
             font.d(label, left, y + height / 2.0 - font.d(label) / 2.0, textColor);
@@ -468,6 +484,7 @@ extends InteractiveComponent {
             if (this.pendingOrderIndex != -1) {
                 Vape.INSTANCE.getModuleProfileMetadataCodec().getSelectedModules().remove(this.module);
                 Vape.INSTANCE.getModuleProfileMetadataCodec().getSelectedModules().add(this.pendingOrderIndex, this.module);
+                Vape.INSTANCE.saveAndStop();
             }
             VisibleModuleListFrame.e();
             this.pendingOrderIndex = -1;
@@ -522,35 +539,56 @@ extends InteractiveComponent {
 
     private GuiComponent sharedEditorShortcut() {
         if (this.categoryFrame instanceof InevitableModuleFrame) {
-            return new InevitableActionRow(() -> "Open original editor", () -> false,
-                    () -> ClientSettings.INSTANCE.openClassicModule(this.module), null);
+            return new InevitableActionRow(() -> "Open module editor", () -> false,
+                    () -> ClientSettings.INSTANCE.openInevitableModule(this.module), null);
         }
-        return new ClientSettingsActionButtonRowComponent("Open original editor",
-                () -> ClientSettings.INSTANCE.openClassicModule(this.module));
+        return new ClientSettingsActionButtonRowComponent("Open module editor",
+                () -> ClientSettings.INSTANCE.openInevitableModule(this.module));
+    }
+
+    /** Transfer a shared, data-bearing editor away from an unreachable old frame. */
+    private boolean transferSharedEditor(GuiComponent component) {
+        if (!(this.categoryFrame instanceof InevitableModuleFrame)) return false;
+        gg.vape.ui.click.frame.FrameComponent parent = component.getParentFrameComponent();
+        if (parent == null || parent == this.categoryFrame) return true;
+        gg.vape.ui.click.frame.Frame oldFrame = component.L$src$Lgg_vape_ui_click_frame_Frame_$1djx6sa();
+        if (oldFrame instanceof InevitableModuleFrame && ClientSettings.getAllFrames().contains(oldFrame)) return false;
+        if (oldFrame instanceof ModuleCategoryFrame) {
+            for (GuiComponent child : new ArrayList<GuiComponent>(oldFrame.f())) {
+                if (child instanceof ModuleComponent) ((ModuleComponent)child).valueComponents.remove(component);
+            }
+        } else if (oldFrame != null && ClientSettings.getAllFrames().contains(oldFrame)) {
+            return false;
+        }
+        ClientSettings.inevitableStack.closeEditorTree(component);
+        parent.removeChild(component);
+        component.setParentFrameComponent(null);
+        return true;
     }
 
     private GuiComponent createSafeValueComponent(Value<?, ?> value) {
-        // AutoHotbar stores its rules in a single editor. Do not put that same
-        // instance into Search, Favorites, Central or the Inevitable panels.
+        // AutoHotbar has one data-bearing editor. The Inevitable category is
+        // now its canonical owner; search and favorites filter those same rows.
         boolean canonicalCategory = this.categoryFrame.getClass() == ModuleCategoryFrame.class
                 && this.categoryFrame.G$src$Lgg_vape_module_Category_$qyt4o7() == this.module.getCategory();
         if (value instanceof HotbarSlotRuleValue) {
-            if (!canonicalCategory) return this.sharedEditorShortcut();
+            if (!canonicalCategory && !(this.categoryFrame instanceof InevitableModuleFrame)) return this.sharedEditorShortcut();
             GuiComponent editor = ((HotbarSlotRuleValue)value).getEditor();
             if (editor != null && editor.getParentFrameComponent() != null
                     && editor.getParentFrameComponent() != this.categoryFrame) {
-                // A full GUI rebuild can leave the data-bearing editor attached
-                // to an obsolete frame. Transfer it only after that frame has
-                // been unregistered; never steal it from a live editor.
-                gg.vape.ui.click.frame.Frame oldFrame = editor.L$src$Lgg_vape_ui_click_frame_Frame_$1djx6sa();
-                if (ClientSettings.getAllFrames().contains(oldFrame)) return this.sharedEditorShortcut();
-                editor.getParentFrameComponent().removeChild(editor);
-                editor.setParentFrameComponent(null);
+                if (!this.transferSharedEditor(editor)) {
+                    gg.vape.ui.click.frame.Frame oldFrame = editor.L$src$Lgg_vape_ui_click_frame_Frame_$1djx6sa();
+                    if (ClientSettings.getAllFrames().contains(oldFrame)) return this.sharedEditorShortcut();
+                    editor.getParentFrameComponent().removeChild(editor);
+                    editor.setParentFrameComponent(null);
+                }
             }
         }
         GuiComponent component = ValueComponentFactory.createMainValueComponent(value);
         if (component != null && component.getParentFrameComponent() != null
                 && component.getParentFrameComponent() != this.categoryFrame) {
+            // Other shared controls can have live owners. Only the explicitly
+            // handled AutoHotbar editor may be transferred above.
             return this.sharedEditorShortcut();
         }
         return component;

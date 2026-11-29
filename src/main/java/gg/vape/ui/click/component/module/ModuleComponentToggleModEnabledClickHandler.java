@@ -12,6 +12,7 @@ implements GuiClickListener {
     @Override
     public void onPrimaryClick() {
         this.module.K(!this.module.isFavorite());
+        gg.vape.module.none.ClientSettings.INSTANCE.refreshInevitableFilter();
     }
 
     ModuleComponentToggleModEnabledClickHandler(ModuleComponent moduleComponent, Mod mod) {

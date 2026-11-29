@@ -473,6 +473,15 @@ public final class ValueProfileSerializationTest {
         HotbarSlotRuleValue hotbar = HotbarSlotRuleValue.create(null, "hotbar");
         JsonObject liveHotbar = hotbarJson(1);
         check(hotbar.loadJson(liveHotbar) && !hotbar.isDefault(), "hotbar data is retained before its editor exists");
+        check(hotbar.getEditor() == null && hotbar.getRules().size() == 9
+                        && hotbar.getRules().get(0).getItemId() == 1,
+                "saved AutoHotbar rules work before any GUI editor is constructed");
+        JsonObject multiHotbar = hotbarJson(7);
+        multiHotbar.getAsJsonArray("panels").add(hotbarJson(8).getAsJsonArray("panels").get(0));
+        multiHotbar.addProperty("selected", 1);
+        check(hotbar.loadJson(multiHotbar) && hotbar.getRules().get(0).getItemId() == 8,
+                "the saved selected group is decoded before the editor exists");
+        check(hotbar.loadJson(liveHotbar), "restore selected hotbar before editor attachment");
         HotbarSlotRuleEditorComponent hotbarEditor = new HotbarSlotRuleEditorComponent(hotbar);
         check(!hotbar.isDefault() && hotbar.toJson(false).equals(liveHotbar), "pending hotbar data attaches to its editor");
         ValueSnapshot<HotbarSlotRuleValue, List<HotbarSlotRule>> hotbarSnapshot = new ValueSnapshot<>(hotbar);
@@ -514,6 +523,16 @@ public final class ValueProfileSerializationTest {
                 "resetting malformed hotbar data re-enables the detached editor");
         hotbarEditor.loadJson(malformedHotbar);
         check(hotbar.toJson(false).equals(liveHotbar), "malformed hotbar payload leaves existing groups intact");
+        HotbarSlotRuleValue deferredInvalid = HotbarSlotRuleValue.create(null, "hotbar");
+        deferredInvalid.loadJson(malformedHotbar);
+        check(deferredInvalid.getRules().isEmpty() && deferredInvalid.toJson(false).equals(malformedHotbar),
+                "invalid deferred hotbars are preserved but never executed");
+        hotbar.loadJson(malformedHotbar);
+        check(hotbar.getRules().isEmpty() && hotbar.toJson(false).equals(malformedHotbar),
+                "an invalid profile cannot run the previously selected hotbar");
+        hotbar.loadJson(liveHotbar);
+        check(hotbar.getRules().size() == 9 && hotbar.getRules().get(0).getItemId() == 1,
+                "a valid profile recovers the live editor after invalid data");
         hotbar.setResettable(false);
         ValueSnapshot<HotbarSlotRuleValue, List<HotbarSlotRule>> fixedHotbar = new ValueSnapshot<>(hotbar);
         HotbarSlotRuleValue fixedProxy = (HotbarSlotRuleValue)fixedHotbar.createProxyValue();

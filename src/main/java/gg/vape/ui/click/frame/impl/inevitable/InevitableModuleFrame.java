@@ -18,22 +18,37 @@ import java.util.Map;
 /** Presentation-only grouping of the real module objects and their editors. */
 public final class InevitableModuleFrame extends ModuleCategoryFrame {
     private boolean layoutAssigned;
-    public InevitableModuleFrame(Category representative) {
-        super(representative);
+    private final InevitableCategory group;
+    private String filter = "";
+    private boolean favoritesOnly;
+
+    public InevitableModuleFrame(InevitableCategory group) {
+        super(representative(group), false);
+        this.group = group;
+        this.s$src$V$1a2f6mi();
         this.setDisabledOverlayColor(InevitablePanelStyle.BLACK);
         this.L(false, true);
         this.t(true, false);
     }
-    public InevitableCategory group() {
-        Category category = this.G$src$Lgg_vape_module_Category_$qyt4o7();
-        if (category == Category.COMBAT) return InevitableCategory.COMBAT;
-        if (category == Category.WORLD) return InevitableCategory.MOVEMENT;
-        if (category == Category.RENDER) return InevitableCategory.VISUAL;
-        return InevitableCategory.UTILITY;
-    }
-    @Override public String getName() { return "Inevitable." + this.group().name(); }
 
-    // Called by the superclass constructor after it has assigned the category.
+    private static Category representative(InevitableCategory group) {
+        switch (group) {
+            case COMBAT: return Category.COMBAT;
+            case MOVEMENT: return Category.WORLD;
+            case VISUAL: return Category.RENDER;
+            case WORLD: return Category.WORLD;
+            case INVENTORY: return Category.INVENTORY;
+            case UTILITY: return Category.UTILITY;
+            case MINIGAMES: return Category.MINIGAMES;
+            case EXTENSIONS: return Category.EXTENSION;
+            default: return Category.OTHER;
+        }
+    }
+    public InevitableCategory group() { return this.group; }
+    // v2 has a different grid from the old six-panel layout. Existing profile
+    // frame state stays intact rather than placing the new panels on top of it.
+    @Override public String getName() { return "Inevitable.v2." + this.group().name(); }
+
     @Override public void s$src$V$1a2f6mi() {
         this.HF = new InevitableModuleHeader(this);
         this.Y(this.HF);
@@ -65,6 +80,9 @@ public final class InevitableModuleFrame extends ModuleCategoryFrame {
         }
         ClientSettings.inevitableStack.closePanelPopups(this);
         for (ModuleComponent row : existing) {
+            // The bind control is a child of the row, not of its value editor.
+            // Script reload/removal must not leave that capture alive.
+            ClientSettings.inevitableStack.closeEditorTree(row);
             for (GuiComponent editor : row.getValueComponents()) ClientSettings.inevitableStack.closeEditorTree(editor);
         }
         if (ClientSettings.activeComponent != null
@@ -75,16 +93,51 @@ public final class InevitableModuleFrame extends ModuleCategoryFrame {
         for (Mod mod : wanted) {
             ModuleComponent row = new ModuleComponent(this, mod);
             this.h(row, new Object[0]);
-            row.setVisible(!this.q() && (ClientSettings.moduleSearchActive || mod.isVisible()));
-            if (!this.q() && expanded.containsKey(mod) && !ClientSettings.moduleSearchActive) row.expandValueComponents();
+            row.setVisible(this.matches(mod));
+            if (row.V$src$Z$1xhop3l() && expanded.containsKey(mod) && !ClientSettings.moduleSearchActive) row.expandValueComponents();
         }
         this.l$src$V$1mibm4x();
     }
+
+    private boolean matches(Mod mod) {
+        return !this.q() && (ClientSettings.moduleSearchActive || mod.isVisible())
+                && (!this.favoritesOnly || mod.isFavorite())
+                && InevitableSearch.matches(this.filter, mod.getName(),
+                        mod.getCategory().getName() + " " + this.group.title());
+    }
+
+    public void setFilter(String query, boolean favoritesOnly) {
+        this.filter = query == null ? "" : query;
+        this.favoritesOnly = favoritesOnly;
+        this.refreshFilteredRows();
+    }
+
+    /** Collapse hidden rows so their nested editors and captures cannot remain active. */
+    public void refreshFilteredRows() {
+        for (GuiComponent child : new ArrayList<GuiComponent>(this.f())) {
+            if (!(child instanceof ModuleComponent)) continue;
+            ModuleComponent row = (ModuleComponent)child;
+            boolean visible = this.matches(row.getModule());
+            if (!visible || ClientSettings.moduleSearchActive) {
+                ClientSettings.inevitableStack.closeEditorTree(row);
+                row.collapseValueComponents();
+            }
+            row.setVisible(visible);
+        }
+        this.l$src$V$1mibm4x();
+    }
+
     @Override public int A$src$I$wwnvku() {
-        for (GuiComponent child : this.f()) {
-            if (child instanceof ModuleComponent) ((ModuleComponent)child).collapseValueComponents();
+        for (GuiComponent child : new ArrayList<GuiComponent>(this.f())) {
+            if (!(child instanceof ModuleComponent)) continue;
+            ModuleComponent row = (ModuleComponent)child;
+            // This refresh is also used during profile replacement. A capture
+            // started under the old profile must not write into the new one.
+            ClientSettings.inevitableStack.closeEditorTree(row);
+            row.collapseValueComponents();
         }
         int hiddenCount = super.A$src$I$wwnvku();
+        this.refreshFilteredRows();
         if (this.q()) for (GuiComponent child : this.f()) {
             if (!(child instanceof FrameHeaderComponent)) child.setVisible(false);
         }

@@ -2,17 +2,6 @@ package gg.vape.utils.render;
 
 import gg.vape.Vape;
 import gg.vape.mapping.MappedClasses;
-import gg.vape.utils.render.BufferedGuiRenderPrimitives;
-import gg.vape.utils.render.EntityModelRenderBackend;
-import gg.vape.utils.render.EntityModelRenderCache;
-import gg.vape.utils.render.GlFramebuffer;
-import gg.vape.utils.render.GlImageTexture;
-import gg.vape.utils.render.RenderBatch;
-import gg.vape.utils.render.RenderBatchBuffer;
-import gg.vape.utils.render.RenderBatchBuilder;
-import gg.vape.utils.render.RenderBatchManager;
-import gg.vape.utils.render.RenderMatrix4f;
-import gg.vape.utils.render.RenderMatrixStack;
 import gg.vape.wrapper.impl.AbstractClientPlayer;
 import gg.vape.wrapper.impl.EntityLivingBase;
 import gg.vape.wrapper.impl.GlStateManager;
@@ -24,120 +13,146 @@ import gg.vape.wrapper.impl.TextureObject;
 import java.awt.Color;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 
-public class Post117EntityModelFramebufferRenderer
-implements EntityModelRenderBackend {
+public class Post117EntityModelFramebufferRenderer implements EntityModelRenderBackend {
     private static final String CAPTURE_ERROR_PREFIX = "[CachedFace] Exception during capture: ";
     GlFramebuffer framebuffer;
-    private boolean fallbackAttempted = false;
-
-    private void captureDefaultTextureFallback() {
-        if (this.framebuffer != null && this.framebuffer.colorTextureId > 0 || this.fallbackAttempted) {
-            return;
-        }
-        this.fallbackAttempted = true;
-        this.captureTextureInternal(EntityModelRenderCache.getDefaultSkinTexture());
-    }
 
     private void captureTextureInternal(ResourceLocation texture) {
-        int textureWidth = 32;
-        int textureHeight = 32;
+        // Try the default only after the first attempt has restored the caller's
+        // state and discarded its empty framebuffer. Never recurse on failure.
+        if (!this.captureTextureAttempt(texture)) {
+            this.captureTextureAttempt(EntityModelRenderCache.getDefaultSkinTexture());
+        }
+    }
+
+    private boolean captureTextureAttempt(ResourceLocation texture) {
+        RenderMatrixStack previousStack = BufferedGuiRenderPrimitives.matrixStack;
+        RenderMatrix4f previousProjection = BufferedGuiRenderPrimitives.projectionMatrix;
+        RenderMatrix4f previousView = BufferedGuiRenderPrimitives.viewMatrix;
+        GlScissorRect previousScissor = BufferedGuiRenderPrimitives.scissorRect;
+        WorldOverlayGlState previousRasterState = WorldOverlayGlState.capture();
+        int drawFramebuffer = GL11.glGetInteger(36006);
+        int readFramebuffer = GL11.glGetInteger(36010);
+        int previousVertexArray = GL11.glGetInteger(34229);
+        int previousProgram = GL11.glGetInteger(35725);
+        int previousArrayBuffer = GL11.glGetInteger(34964);
+        int previousElementBuffer = GL11.glGetInteger(34965);
+        int previousUnit = GL11.glGetInteger(34016);
+        GL13.glActiveTexture(33984);
+        int previousTexture = GL11.glGetInteger(32873);
+        GL13.glActiveTexture(previousUnit);
+        boolean scissorEnabled = GL11.glIsEnabled(3089);
+        IntBuffer viewport = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder()).asIntBuffer();
+        IntBuffer scissor = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder()).asIntBuffer();
+        IntBuffer colorMask = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder()).asIntBuffer();
+        FloatBuffer clearColor = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        gg.vape.wrapper.impl.GL11.X(2978, viewport);
+        gg.vape.wrapper.impl.GL11.X(3088, scissor);
+        gg.vape.wrapper.impl.GL11.X(3107, colorMask);
+        gg.vape.wrapper.impl.GL11.G(3106, clearColor);
+        GlFramebuffer candidate = null;
         try {
             RenderBatchManager batchManager = RenderBatchManager.getInstance();
             batchManager.flushGuiBatches(0.0f);
-            int previousVertexArrayId = GL11.glGetInteger((int)34229);
-            int previousShaderProgramId = GL11.glGetInteger((int)35725);
-            int previousTextureId = GL11.glGetInteger((int)32873);
-            int previousFramebufferId = GL11.glGetInteger((int)36006);
-            int previousArrayBufferId = GL11.glGetInteger((int)34964);
-            int previousElementArrayBufferId = GL11.glGetInteger((int)34965);
-            boolean scissorEnabled = GL11.glIsEnabled((int)3089);
-            if (scissorEnabled) {
-                GL11.glDisable((int)3089);
-            }
-            ByteBuffer viewportBytes = ByteBuffer.allocateDirect(64);
-            viewportBytes.order(ByteOrder.nativeOrder());
-            IntBuffer viewport = viewportBytes.asIntBuffer();
-            gg.vape.wrapper.impl.GL11.X(2978, viewport);
-            this.framebuffer = new GlFramebuffer(textureWidth, textureHeight, true);
-            this.framebuffer.bind(true);
+            // A nonempty flush replaces the shared stack; an empty flush leaves
+            // it scaled. The offscreen quad must always capture an identity model.
+            BufferedGuiRenderPrimitives.matrixStack = new RenderMatrixStack();
+            BufferedGuiRenderPrimitives.scissorRect = null;
+            GL13.glActiveTexture(33984);
+            GL11.glDisable(3089);
+            candidate = new GlFramebuffer(32, 32, true);
+            candidate.bind(true);
+            GL11.glColorMask(true, true, true, true);
             GlStateManager.enableBlend();
             GlStateManager.Y(770, 771);
-            GL11.glClearColor((float)0.0f, (float)0.0f, (float)0.0f, (float)0.0f);
-            GL11.glClear((int)16640);
+            GL11.glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+            GL11.glClear(16384 | 256);
+
             TextureManager textureManager = Minecraft.getTextureManager();
             TextureObject textureObject = textureManager.getTexture(texture);
-            if (textureObject == null || textureObject.isNull() || textureObject.getId() <= 0) {
-                this.framebuffer.unbind();
-                GL11.glViewport((int)viewport.get(0), (int)viewport.get(1), (int)viewport.get(2), (int)viewport.get(3));
-                GL30.glBindFramebuffer((int)36160, (int)previousFramebufferId);
-                GlStateManager.bindTexture(previousTextureId);
-                if (scissorEnabled) {
-                    GL11.glEnable((int)3089);
-                }
-                this.captureDefaultTextureFallback();
-                return;
-            }
-            float textureScaleU = 0.00390625f;
-            float textureScaleV = 0.00390625f;
-            RenderBatchBuilder batchBuilder = new RenderBatchBuilder().setTexture(new GlImageTexture(textureObject.getId())).addTexturedRect(0.0f, 0.0f, 32.0f, 32.0f, textureWidth, textureHeight, 32.0f * textureScaleU, (float)(32 + textureHeight) * textureScaleV, (float)(32 + textureWidth) * textureScaleU, 32.0f * textureScaleV, Color.WHITE);
-            RenderMatrix4f previousProjectionMatrix = BufferedGuiRenderPrimitives.projectionMatrix;
-            RenderMatrix4f previousViewMatrix = BufferedGuiRenderPrimitives.viewMatrix;
-            RenderMatrixStack previousMatrixStack = BufferedGuiRenderPrimitives.matrixStack;
-            BufferedGuiRenderPrimitives.projectionMatrix = new RenderMatrix4f().setIdentity().setOrthographic(0.0f, textureWidth, textureHeight, 0.0f, -21000.0f, 21000.0f);
+            if (textureObject == null || textureObject.isNull() || textureObject.getId() <= 0) return false;
+
+            BufferedGuiRenderPrimitives.projectionMatrix = new RenderMatrix4f().setIdentity()
+                    .setOrthographic(0.0f, 32.0f, 32.0f, 0.0f, -21000.0f, 21000.0f);
             BufferedGuiRenderPrimitives.viewMatrix = new RenderMatrix4f().setIdentity();
-            BufferedGuiRenderPrimitives.matrixStack = new RenderMatrixStack();
             int textureId = textureObject.getId();
-            GL11.glBindTexture((int)3553, (int)textureId);
-            int previousMinFilter = GL11.glGetTexParameteri((int)3553, (int)10241);
-            int previousMagFilter = GL11.glGetTexParameteri((int)3553, (int)10240);
-            GL11.glTexParameteri((int)3553, (int)10241, (int)9728);
-            GL11.glTexParameteri((int)3553, (int)10240, (int)9728);
-            RenderBatchBuffer batchBuffer = batchManager.getBatchBuffer();
-            RenderBatch batch = new RenderBatch(batchBuilder);
-            batchBuffer.bindResources();
-            batchBuffer.stageBatch(batch);
-            batchBuffer.draw();
-            GL30.glBindVertexArray((int)0);
-            GL11.glBindTexture((int)3553, (int)textureId);
-            GL11.glTexParameteri((int)3553, (int)10241, (int)previousMinFilter);
-            GL11.glTexParameteri((int)3553, (int)10240, (int)previousMagFilter);
-            BufferedGuiRenderPrimitives.projectionMatrix = previousProjectionMatrix;
-            BufferedGuiRenderPrimitives.viewMatrix = previousViewMatrix;
-            BufferedGuiRenderPrimitives.matrixStack = previousMatrixStack;
-            this.framebuffer.unbind();
-            GL11.glViewport((int)viewport.get(0), (int)viewport.get(1), (int)viewport.get(2), (int)viewport.get(3));
-            GL30.glBindVertexArray((int)previousVertexArrayId);
-            GL20.glUseProgram((int)previousShaderProgramId);
-            GL11.glBindTexture((int)3553, (int)previousTextureId);
-            GL30.glBindFramebuffer((int)36160, (int)previousFramebufferId);
-            GL15.glBindBuffer((int)34962, (int)previousArrayBufferId);
-            GL15.glBindBuffer((int)34963, (int)previousElementArrayBufferId);
-            if (scissorEnabled) {
-                GL11.glEnable((int)3089);
+            RenderBatchBuilder builder = new RenderBatchBuilder().setTexture(new GlImageTexture(textureId))
+                    .addTexturedRect(0.0f, 0.0f, 32.0f, 32.0f, 32.0f, 32.0f,
+                            0.125f, 0.25f, 0.25f, 0.125f, Color.WHITE);
+            GL13.glActiveTexture(33984);
+            GL11.glBindTexture(3553, textureId);
+            int previousMinFilter = GL11.glGetTexParameteri(3553, 10241);
+            int previousMagFilter = GL11.glGetTexParameteri(3553, 10240);
+            RenderBatchBuffer buffer = batchManager.getBatchBuffer();
+            try {
+                GL11.glTexParameteri(3553, 10241, 9728);
+                GL11.glTexParameteri(3553, 10240, 9728);
+                buffer.bindResources();
+                buffer.stageBatch(new RenderBatch(builder));
+                buffer.draw();
+            } finally {
+                // Filtering belongs to the source skin texture, not the FBO.
+                GL13.glActiveTexture(33984);
+                GL11.glBindTexture(3553, textureId);
+                GL11.glTexParameteri(3553, 10241, previousMinFilter);
+                GL11.glTexParameteri(3553, 10240, previousMagFilter);
+                if (buffer != null) buffer.clearStagingBuffers();
             }
-        }
-        catch (Exception exception) {
+            if (this.framebuffer != null) this.framebuffer.delete();
+            this.framebuffer = candidate;
+            candidate = null;
+            return true;
+        } catch (Exception exception) {
             Vape.debugLog(CAPTURE_ERROR_PREFIX + exception.getMessage());
             Vape.logThrowable(exception);
+            return false;
+        } finally {
+            try {
+                if (candidate != null) {
+                    try { candidate.delete(); } catch (Throwable ignored) {}
+                }
+                GL30.glBindFramebuffer(36009, drawFramebuffer);
+                GL30.glBindFramebuffer(36008, readFramebuffer);
+                GL11.glViewport(viewport.get(0), viewport.get(1), viewport.get(2), viewport.get(3));
+                GL11.glScissor(scissor.get(0), scissor.get(1), scissor.get(2), scissor.get(3));
+                GL11.glColorMask(colorMask.get(0) != 0, colorMask.get(1) != 0,
+                        colorMask.get(2) != 0, colorMask.get(3) != 0);
+                GL11.glClearColor(clearColor.get(0), clearColor.get(1), clearColor.get(2), clearColor.get(3));
+                GL30.glBindVertexArray(previousVertexArray);
+                GL20.glUseProgram(previousProgram);
+                GL15.glBindBuffer(34962, previousArrayBuffer);
+                GL15.glBindBuffer(34963, previousElementBuffer);
+                GL13.glActiveTexture(33984);
+                GlStateManager.bindTexture(previousTexture);
+                GL11.glBindTexture(3553, previousTexture);
+                GL13.glActiveTexture(previousUnit);
+                if (scissorEnabled) GL11.glEnable(3089); else GL11.glDisable(3089);
+            } finally {
+                try {
+                    previousRasterState.restore(true);
+                } finally {
+                    BufferedGuiRenderPrimitives.scissorRect = previousScissor;
+                    BufferedGuiRenderPrimitives.projectionMatrix = previousProjection;
+                    BufferedGuiRenderPrimitives.viewMatrix = previousView;
+                    BufferedGuiRenderPrimitives.matrixStack = previousStack;
+                }
+            }
         }
     }
 
     @Override
     public void render(float x, float y, int width, int height, Color color, float cornerRadius) {
-        if (this.framebuffer == null || this.framebuffer.colorTextureId <= 0) {
-            return;
-        }
-        BufferedGuiRenderPrimitives.drawRoundedTexturedRect(x, y, (float)width, (float)height, cornerRadius, 1.0f, color, new GlImageTexture(this.framebuffer.colorTextureId));
-    }
-
-    private static Exception identityException(Exception exception) {
-        return exception;
+        if (this.framebuffer == null || this.framebuffer.colorTextureId <= 0) return;
+        BufferedGuiRenderPrimitives.drawRoundedTexturedRect(x, y, width, height, cornerRadius, 1.0f,
+                color, new GlImageTexture(this.framebuffer.colorTextureId));
     }
 
     @Override
@@ -147,7 +162,7 @@ implements EntityModelRenderBackend {
 
     @Override
     public void dispose() {
-        this.framebuffer.delete();
+        if (this.framebuffer != null) this.framebuffer.delete();
         this.framebuffer = null;
     }
 

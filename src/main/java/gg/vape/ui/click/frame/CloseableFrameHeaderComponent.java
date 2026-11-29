@@ -51,6 +51,15 @@ extends FrameHeaderComponent {
 
     @Override
     public void H() {
+        if (gg.vape.ui.click.frame.impl.inevitable.InevitableRenderScope.isActive()) {
+            gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle.header(this.O.toUpperCase(java.util.Locale.ROOT), this.I,
+                    this.G$src$D$1b2f02a(), this.n(), this.A(), this.L());
+            this.R.K(this.G$src$D$1b2f02a() + this.A() - 15.5);
+            this.R.S(this.n());
+            this.R.Y(this.L());
+            this.R.setIconResource(this.K ? "downexpand" : "upcollapse");
+            return;
+        }
         SmoothFontRenderer smoothFontRenderer = this.getFontRenderer(0.9);
         this.getClass();
         float f = 8.0f * (float)this.v * 0.9f;

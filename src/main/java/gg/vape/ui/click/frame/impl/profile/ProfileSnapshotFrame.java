@@ -96,7 +96,7 @@ extends Frame {
             this.returnStack = null;
             this.returnSidecar = null;
         } else {
-            ClientSettings.INSTANCE.switchFrameStack(ClientSettings.mainStack);
+            ClientSettings.INSTANCE.switchFrameStack(ClientSettings.inevitableStack);
         }
     }
 

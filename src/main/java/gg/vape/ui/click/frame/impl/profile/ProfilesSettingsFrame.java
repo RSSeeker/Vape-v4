@@ -10,6 +10,7 @@ import gg.vape.ui.click.component.IconButtonComponent;
 import gg.vape.ui.click.component.PanelComponent;
 import gg.vape.ui.click.component.SpacerComponent;
 import gg.vape.ui.click.component.gui.TextLabel;
+import gg.vape.ui.click.component.input.BindableInputComponent;
 import gg.vape.ui.click.component.value.BooleanToggleComponent;
 import gg.vape.ui.click.frame.PopupFrame;
 import gg.vape.ui.click.frame.SettingsSubpageFrame;
@@ -19,6 +20,7 @@ import gg.vape.ui.click.frame.impl.profile.ProfilesSettingsFrameState;
 import gg.vape.ui.click.frame.impl.profile.ProfilesShowActiveRowsClickHandler;
 import gg.vape.ui.click.frame.impl.profile.ProfilesShowAllRowsClickHandler;
 import gg.vape.ui.font.SmoothFontRenderer;
+import java.util.ArrayList;
 
 public class ProfilesSettingsFrame
 extends SettingsSubpageFrame {
@@ -35,6 +37,9 @@ extends SettingsSubpageFrame {
     public void closePopupAndDiscardDraft() {
         if (this.activePopup != null) {
             this.i$src$Lgg_vape_ui_click_frame_FrameToolbarComponent_$gnpgc6().restoreDefaultNavigation();
+            // A profile popup can own bind editors, nested menus and floating
+            // lists. Release them before unlinking the popup from its owner.
+            if (ClientSettings.inevitableStack != null) ClientSettings.inevitableStack.closePopupTree(this.activePopup);
             ClientSettings.removePopup(this.activePopup);
             this.activePopup = null;
         }
@@ -61,6 +66,8 @@ extends SettingsSubpageFrame {
         if (matchingEntry == null) {
             return;
         }
+        this.releaseRow(matchingEntry);
+        if (this.forwardedEntry == matchingEntry) this.forwardedEntry = null;
         this.profileList.removeChild(matchingEntry);
         this.profileList.l$src$V$1mibm4x();
         this.contentLayout.l$src$V$1mibm4x();
@@ -69,10 +76,7 @@ extends SettingsSubpageFrame {
     @Override
     public void w() {
         super.w();
-        if (this.activePopup != null) {
-            ClientSettings.removePopup(this.activePopup);
-            this.activePopup = null;
-        }
+        this.closePopupAndDiscardDraft();
     }
 
     public FlowLayoutComponent getContentLayout() {
@@ -143,23 +147,32 @@ extends SettingsSubpageFrame {
         this.showingAllProfiles = showingAllProfiles;
     }
 
-    public void showAllProfileRows() {
-        this.showingAllProfiles = true;
-        for (GuiComponent component : this.f()) {
-            if (component instanceof ProfileListEntryComponent) {
-                component.setVisible(true);
-            }
+    private void releaseRow(GuiComponent row) {
+        BindableInputComponent.cancelCapturesInTree(row);
+        if (ClientSettings.inevitableStack != null) ClientSettings.inevitableStack.closeEditorTree(row);
+    }
+
+    private void releaseProfileRows() {
+        for (GuiComponent row : new ArrayList<GuiComponent>(this.profileList.f())) {
+            if (row instanceof ProfileListEntryComponent) this.releaseRow(row);
         }
     }
 
+    public void showAllProfileRows() {
+        // Editing visibility hides bind controls even for otherwise visible rows.
+        this.releaseProfileRows();
+        this.showingAllProfiles = true;
+        // Entries are children of profileList, and derive visibility from this
+        // flag. Re-layout that list rather than toggling unrelated frame rows.
+        this.profileList.l$src$V$1mibm4x();
+        this.contentLayout.l$src$V$1mibm4x();
+    }
+
     public void showActiveProfileRows() {
+        this.releaseProfileRows();
         this.showingAllProfiles = false;
-        for (GuiComponent component : this.f()) {
-            if (component instanceof ProfileListEntryComponent
-                && !((ProfileListEntryComponent)component).getProfile().isVisible()) {
-                component.setVisible(false);
-            }
-        }
+        this.profileList.l$src$V$1mibm4x();
+        this.contentLayout.l$src$V$1mibm4x();
     }
 
     public void setActivePopup(PopupFrame popup) {
@@ -168,6 +181,8 @@ extends SettingsSubpageFrame {
 
     public static void refreshProfileList() {
         ProfilesSettingsFrame frame = ClientSettings.getFrame(ProfilesSettingsFrame.class);
+        frame.releaseProfileRows();
+        frame.forwardedEntry = null;
         frame.profileList.removeMarkedChildren();
         for (Profile profile : Vape.INSTANCE.getProfilesManager().getProfiles()) {
             frame.addProfile(profile);

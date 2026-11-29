@@ -96,7 +96,8 @@ class JarComparisonTests(unittest.TestCase):
                    mock.patch.object(parity, "APPROVED_ENHANCEMENTS", enhancements),
                    mock.patch.object(parity, "ENHANCED_MODULE_SOURCES", {"gg/vape/module/combat/Enhanced.java", "gg/vape/module/render/SpawnerFinder.java"}),
                    mock.patch.object(parity, "JAVA_ADDED_CLASSES", {self.added}),
-                   mock.patch.object(parity, "APPROVED_PRODUCT_RESOURCE_CHANGES", {})]
+                   mock.patch.object(parity, "APPROVED_PRODUCT_RESOURCE_CHANGES", {}),
+                   mock.patch.object(parity, "APPROVED_PRODUCT_RESOURCE_ADDITIONS", {})]
         for patch in patches:
             patch.start()
             self.addCleanup(patch.stop)
@@ -163,6 +164,26 @@ class JarComparisonTests(unittest.TestCase):
         with mock.patch.object(parity, "APPROVED_PRODUCT_RESOURCE_CHANGES", {image: parity.sha256(b"new image")}):
             parity.audit_jars(jar(self.reference), jar(self.english), jar(self.reference))
             self.english[image] = b"tampered"
+            with self.assertRaises(parity.ParityError):
+                parity.audit_jars(jar(self.reference), jar(self.english), jar(self.reference))
+
+    def test_product_resource_addition_must_match_reviewed_inventory_and_hash(self):
+        image = "resources/textures/inevitable-wordmark.png"
+        self.english[image] = b"new wordmark"
+        with mock.patch.object(parity, "APPROVED_PRODUCT_RESOURCE_ADDITIONS", {image: parity.sha256(b"new wordmark")}):
+            parity.audit_jars(jar(self.reference), jar(self.english), jar(self.reference))
+            self.english[image] = b"tampered"
+            with self.assertRaises(parity.ParityError):
+                parity.audit_jars(jar(self.reference), jar(self.english), jar(self.reference))
+            del self.english[image]
+            with self.assertRaises(parity.ParityError):
+                parity.audit_jars(jar(self.reference), jar(self.english), jar(self.reference))
+            self.english[image] = b"new wordmark"
+            self.english["resources/unreviewed.png"] = b"extra"
+            with self.assertRaises(parity.ParityError):
+                parity.audit_jars(jar(self.reference), jar(self.english), jar(self.reference))
+            del self.english["resources/unreviewed.png"]
+            self.reference[image] = b"already in baseline"
             with self.assertRaises(parity.ParityError):
                 parity.audit_jars(jar(self.reference), jar(self.english), jar(self.reference))
 

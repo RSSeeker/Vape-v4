@@ -112,6 +112,11 @@ implements CollapsibleFrame {
     }
 
     public ModuleCategoryFrame(Category category) {
+        this(category, true);
+    }
+
+    /** Subclasses with their own presentation can finish construction before building rows. */
+    protected ModuleCategoryFrame(Category category, boolean buildRows) {
         this.HK = category.getName();
         this.Hp = category;
         if (category.equals(Category.NONE)) {
@@ -122,7 +127,7 @@ implements CollapsibleFrame {
         this.S(100.0);
         this.l$src$Lgg_vape_ui_click_layout_ComponentLayout_$di1tij().M(false);
         this.l$src$Lgg_vape_ui_click_layout_ComponentLayout_$di1tij().M(fb);
-        this.s$src$V$1a2f6mi();
+        if (buildRows) this.s$src$V$1a2f6mi();
         this.setVisible(false);
     }
 

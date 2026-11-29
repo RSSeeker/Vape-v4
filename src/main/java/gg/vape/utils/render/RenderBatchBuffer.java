@@ -15,11 +15,11 @@ import gg.vape.utils.render.RenderBatchShaderProgram;
 import gg.vape.utils.render.RenderMatrix4f;
 import gg.vape.utils.render.VertexArrayObject;
 import gg.vape.utils.render.VertexAttributeType;
-import gg.vape.wrapper.impl.GlStateManager;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 
@@ -71,23 +71,35 @@ public class RenderBatchBuffer {
             Vape.debugLog("Drawmode null: something fucked up");
             return;
         }
-        int previousTextureId = GL11.glGetInteger((int)32873);
-        if (this.texture != null) {
-            GlTextureUnitState.saveAndClearTextureUnitZero();
-            this.texture.bind();
-        }
-        this.vertexBuffer.flip();
-        this.indexBuffer.flip();
-        this.vertexBufferObject.upload(this.vertexBuffer);
-        this.indexBufferObject.upload(this.indexBuffer);
-        GL11.glDrawElements((int)this.topology.getOpenGlMode(), (int)indexCount, (int)5125, (long)0L);
-        this.clearStagingBuffers();
-        if (this.texture != null) {
-            GlStateManager.bindTexture(previousTextureId);
-            GlTextureUnitState.restoreTextureUnitZero();
-        }
-        if (this.topology == PrimitiveTopology.LINES || this.topology == PrimitiveTopology.LINES_LOOP) {
-            OpenGlBackendHolder.backend.disableCapability(2848);
+        int previousUnit = GL11.glGetInteger(34016); // GL_ACTIVE_TEXTURE
+        GL13.glActiveTexture(33984); // all batch textures are sampled from unit zero
+        int previousTextureId = GL11.glGetInteger(32873);
+        boolean samplerSaved = false;
+        try {
+            if (this.texture != null) {
+                GlTextureUnitState.saveAndClearTextureUnitZero();
+                samplerSaved = true;
+                // Do not alter Minecraft's cached texture state while temporarily
+                // selecting unit zero. The matching raw restore below returns GL
+                // to exactly the state the cache described on entry.
+                GL11.glBindTexture(3553, this.texture.textureId);
+            }
+            this.vertexBuffer.flip();
+            this.indexBuffer.flip();
+            this.vertexBufferObject.upload(this.vertexBuffer);
+            this.indexBufferObject.upload(this.indexBuffer);
+            GL11.glDrawElements((int)this.topology.getOpenGlMode(), (int)indexCount, (int)5125, (long)0L);
+        } finally {
+            this.clearStagingBuffers();
+            if (samplerSaved) {
+                GL13.glActiveTexture(33984);
+                GL11.glBindTexture(3553, previousTextureId);
+                GlTextureUnitState.restoreTextureUnitZero();
+            }
+            GL13.glActiveTexture(previousUnit);
+            if (this.topology == PrimitiveTopology.LINES || this.topology == PrimitiveTopology.LINES_LOOP) {
+                OpenGlBackendHolder.backend.disableCapability(2848);
+            }
         }
     }
 

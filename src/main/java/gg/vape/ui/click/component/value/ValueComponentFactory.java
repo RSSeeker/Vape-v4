@@ -60,8 +60,8 @@ public class ValueComponentFactory {
             if (!snapshotEditor && componentMode == ValueComponentMode.STANDALONE && hotbarSlotRuleValue.getEditor() != null
                     && hotbarSlotRuleValue.getEditor().getParentFrameComponent() != null
                     && value.getOwner() instanceof gg.vape.module.Mod) {
-                return new gg.vape.ui.click.frame.impl.ClientSettingsActionButtonRowComponent("Open original editor",
-                        () -> gg.vape.module.none.ClientSettings.INSTANCE.openClassicModule((gg.vape.module.Mod)value.getOwner()));
+                return new gg.vape.ui.click.frame.impl.ClientSettingsActionButtonRowComponent("Open module editor",
+                        () -> gg.vape.module.none.ClientSettings.INSTANCE.openInevitableModule((gg.vape.module.Mod)value.getOwner()));
             }
             if (hotbarSlotRuleValue.getEditor() != null) {
                 component = hotbarSlotRuleValue.getEditor();

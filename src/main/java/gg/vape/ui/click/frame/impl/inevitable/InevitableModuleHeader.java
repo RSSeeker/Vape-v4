@@ -27,12 +27,9 @@ public final class InevitableModuleHeader extends ModuleCategoryFrameHeader {
     @Override public void h() {
         for (GuiComponent child : this.panel.f()) {
             if (child instanceof FrameHeaderComponent) continue;
-            if (child instanceof ModuleComponent) {
-                ModuleComponent row = (ModuleComponent)child;
-                row.collapseValueComponents();
-                child.setVisible(!this.panel.q() && (ClientSettings.moduleSearchActive || row.getModule().isVisible()));
-            } else child.setVisible(false);
+            if (child instanceof ModuleComponent) ((ModuleComponent)child).collapseValueComponents();
+            else child.setVisible(false);
         }
-        this.panel.l$src$V$1mibm4x();
+        this.panel.refreshFilteredRows();
     }
 }

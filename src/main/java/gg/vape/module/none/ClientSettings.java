@@ -51,7 +51,11 @@ import gg.vape.ui.click.frame.impl.ModuleCategoryFrameHeader;
 import gg.vape.ui.click.frame.impl.ModuleSearchFrame;
 import gg.vape.ui.click.frame.impl.SessionSpoofFrame;
 import gg.vape.ui.click.frame.impl.VisibleModuleListFrame;
+import gg.vape.ui.click.frame.impl.inevitable.InevitableCategory;
 import gg.vape.ui.click.frame.impl.inevitable.InevitableFrameStack;
+import gg.vape.ui.click.frame.impl.inevitable.InevitableSearchFrame;
+import gg.vape.ui.click.frame.impl.inevitable.InevitableSettingsFrame;
+import gg.vape.ui.click.frame.impl.inevitable.InevitableToolChromeFrame;
 import gg.vape.ui.click.frame.impl.inevitable.InevitableModuleFrame;
 import gg.vape.ui.click.frame.impl.inevitable.InevitablePanelFrame;
 import gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle;
@@ -157,6 +161,12 @@ extends Mod {
     public static InevitableFrameStack inevitableStack;
     private FrameStackManager returnMainStack;
     private boolean forcedLegacySearch;
+    private String inevitableQuery = "";
+    private boolean inevitableFavoritesOnly;
+    private boolean inevitableFavoriteEditor;
+    private boolean previousVisibilityEditMode;
+    private Frame inevitableTool;
+    private InevitableToolChromeFrame inevitableToolChrome;
     public final BooleanValue smoothFont;
     private final BlurRegionRenderer blurRenderer;
     private static final HashMap<Class<?>, Frame> frameCache;
@@ -185,23 +195,9 @@ extends Mod {
     }
 
     private void applyStandaloneMode(PublicProfileSettings publicProfileSettings) {
+        // Retain the saved compatibility setting, but never expose the retired GUIs.
         if (this.activeStack == mainStack || this.activeStack == clickGuiFrameManager) {
-            if (publicProfileSettings.centralGuiStyle.isSelected()) {
-                if (this.activeStack == clickGuiFrameManager) {
-                    return;
-                }
-                if (clickGuiFrameManager.getMainFrame() == null) {
-                    clickGuiFrameManager = new ClickGuiFrameManager();
-                }
-                Frame returnFrame = ClientSettings.getFrame(InevitableReturnFrame.class);
-                if (returnFrame != null) clickGuiFrameManager.q(returnFrame);
-                this.switchFrameStack((FrameStackManager)clickGuiFrameManager);
-            } else {
-                if (this.activeStack == mainStack) {
-                    return;
-                }
-                this.switchFrameStack(mainStack);
-            }
+            this.switchFrameStack(inevitableStack);
         }
     }
 
@@ -261,7 +257,7 @@ extends Mod {
         boolean keyDown = eventKeyPress.isDown();
         if ((KeyboardInput.isKeyDown((int)163) || KeyboardInput.isKeyDown((int)162)) && keyCode == 70 && keyDown) {
             if (this.activeStack == inevitableStack) {
-                this.openClassicSearch();
+                this.openInevitableSearch();
                 return true;
             }
             ClickGuiFrameManager clickGuiFrameManager;
@@ -461,9 +457,17 @@ extends Mod {
     }
 
     public static void removePopup(PopupFrame popupFrame) {
-        FrameStackManager frameStackManager = INSTANCE.getActiveStack();
-        UI_EXECUTOR.execute(() -> ClientSettings.removePopupFromStack(frameStackManager, popupFrame));
-        popupFrame.Q$src$Lgg_vape_ui_click_frame_Frame_$1y8ivjg().s$src$Ljava_util_ArrayList_$1a2240q().remove(popupFrame);
+        if (popupFrame == null) return;
+        // The owning stack may have become inactive before an asynchronous
+        // callback closes the popup. Resolve all stacks on the UI thread.
+        UI_EXECUTOR.execute(() -> FrameStackManager.removePopupTree(popupFrame, ClientSettings.popupStacks()));
+    }
+
+    private static List<FrameStackManager> popupStacks() {
+        List<FrameStackManager> stacks = new ArrayList<FrameStackManager>(allStacks);
+        if (clickGuiFrameManager != null && !stacks.contains(clickGuiFrameManager)) stacks.add(clickGuiFrameManager);
+        if (INSTANCE != null && INSTANCE.activeStack != null && !stacks.contains(INSTANCE.activeStack)) stacks.add(INSTANCE.activeStack);
+        return stacks;
     }
 
     public void syncRainbowHue() {
@@ -523,9 +527,10 @@ extends Mod {
     }
 
     public static void removeFramePopups(Frame frame) {
-        FrameStackManager frameStackManager = INSTANCE.getActiveStack();
-        UI_EXECUTOR.execute(() -> ClientSettings.removePopupsFromStack(frame, frameStackManager));
-        frame.L$src$Lgg_vape_ui_click_frame_Frame_$1djx6sa().s$src$Ljava_util_ArrayList_$1a2240q().clear();
+        if (frame == null) return;
+        // Read and unlink the popup tree in the same UI task. Clearing the
+        // owner's list before a queued removal loses its descendants.
+        UI_EXECUTOR.execute(() -> FrameStackManager.removeOwnedPopups(frame, ClientSettings.popupStacks()));
     }
 
     public static ArrayList<PopupFrame> getCurrentPopups() {
@@ -634,7 +639,7 @@ extends Mod {
         CopyOnWriteArrayList<Frame> forwardRenderOrder = new CopyOnWriteArrayList<Frame>(activeFrames);
         Collections.reverse(reverseRenderOrder);
         MouseInput.getState().prepareFrame();
-        if (this.activeStack == inevitableStack) InevitablePanelStyle.wordmark(12.0, 8.0);
+        if (this.activeStack == inevitableStack) InevitablePanelStyle.wordmark(12.0, 5.0);
         for (Frame frame : forwardRenderOrder) {
             if (frame instanceof TutorialFrame) continue;
             this.renderFrame(frame, reverseRenderOrder);
@@ -643,8 +648,8 @@ extends Mod {
         if (activeComponent instanceof DropdownSelectComponent || activeComponent instanceof PopupMenuButtonComponent) {
             GuiComponent current = activeComponent;
             boolean previousClipState = current.isShowDisabledOverlay();
-            boolean previousScope = InevitableRenderScope.setActive(this.activeStack == inevitableStack
-                    && InevitableFrameStack.isPanelOrPopup(current.L$src$Lgg_vape_ui_click_frame_Frame_$1djx6sa()));
+            boolean previousScope = InevitableRenderScope.setActive(!this.inputEnabled
+                    && !(current.L$src$Lgg_vape_ui_click_frame_Frame_$1djx6sa() instanceof HudModuleFrameBase));
             current.setShowDisabledOverlay(false);
             try {
                 current.c();
@@ -671,12 +676,6 @@ extends Mod {
         }
     }
 
-    private static void removePopupsFromStack(Frame frame, FrameStackManager frameStackManager) {
-        for (PopupFrame popupFrame : frame.s$src$Ljava_util_ArrayList_$1a2240q()) {
-            frameStackManager.m((Frame)popupFrame);
-        }
-    }
-
     private static void registerHudFrames() {
         ClientSettings.registerFrame(new CompassHudFrame().Y((double)(Minecraft.J() / 4 - 154), 38.0), hudEditorStack, mainStack);
         ClientSettings.registerFrame(new KeystrokesHudFrame().Y(40.0, 40.0), hudEditorStack, mainStack);
@@ -694,10 +693,6 @@ extends Mod {
     public boolean isMainGuiStack() {
         FrameStackManager frameStackManager = this.getActiveStack();
         return frameStackManager.equals(mainStack) || frameStackManager == inevitableStack || frameStackManager instanceof ClickGuiFrameManager;
-    }
-
-    private static void removePopupFromStack(FrameStackManager frameStackManager, PopupFrame popupFrame) {
-        frameStackManager.m((Frame)popupFrame);
     }
 
     public Color getAccentColor() {
@@ -728,6 +723,13 @@ extends Mod {
             frameStackManager.Y().clear();
         }
         inevitableStack.clearPanels();
+        if (INSTANCE != null) {
+            INSTANCE.inevitableTool = null;
+            INSTANCE.inevitableToolChrome = null;
+            INSTANCE.inevitableQuery = "";
+            INSTANCE.inevitableFavoritesOnly = false;
+            INSTANCE.inevitableFavoriteEditor = false;
+        }
         allFrames.clear();
         frameCache.clear();
         positionedFrames.clear();
@@ -775,13 +777,16 @@ extends Mod {
         ClientSettings.registerFrame((Frame)new ProfileSnapshotFrame(), profileSnapshotStack);
         ClientSettings.registerFrame((Frame)new InventoryCleanerPopupFrame(), inventoryCleanerStack);
         ClientSettings.registerFrame((Frame)new InventoryFilterRuleEditorFrame(), inventoryCleanerStack);
-        ClientSettings.registerFrame(new InevitableReturnFrame(), mainStack);
-        ClientSettings.registerInevitablePanel(new InevitableModuleFrame(Category.COMBAT));
-        ClientSettings.registerInevitablePanel(new InevitableModuleFrame(Category.WORLD));
-        ClientSettings.registerInevitablePanel(new InevitableModuleFrame(Category.RENDER));
-        ClientSettings.registerInevitablePanel(new InevitableModuleFrame(Category.UTILITY));
+        ClientSettings.registerFrame(new InevitableSettingsFrame());
+        ClientSettings.registerFrame(new InevitableSearchFrame());
+        for (InevitableCategory group : InevitableCategory.values()) {
+            if (group.isPrimary()) ClientSettings.registerInevitablePanel(new InevitableModuleFrame(group));
+        }
         ClientSettings.registerInevitablePanel(new InevitablePanelFrame(InevitablePanelFrame.Kind.PROFILES));
         ClientSettings.registerInevitablePanel(new InevitablePanelFrame(InevitablePanelFrame.Kind.SETTINGS));
+        for (InevitableCategory group : InevitableCategory.values()) {
+            if (!group.isPrimary()) ClientSettings.registerInevitablePanel(new InevitableModuleFrame(group));
+        }
         frameSnapshot = ImmutableList.copyOf(allFrames);
         ClientSettings.refreshModuleCategoryHeaders();
         VisibleModuleListFrame.e();
@@ -885,11 +890,14 @@ extends Mod {
                 } else {
                     ShaderGroupRenderStateManager.getInstance().disable();
                 }
-            } else if (this.blurBackground.getEffectiveValue().booleanValue()) {
-                int screenWidth = Minecraft.J();
-                int screenHeight = Minecraft.h();
-                this.blurRenderer.setDimensions(screenWidth, screenHeight);
-                this.blurRenderer.renderBlur(0, 0, 16.0f, 0.0f);
+            } else {
+                ShaderGroupRenderStateManager.getInstance().disable();
+                if (this.blurBackground.getEffectiveValue().booleanValue()) {
+                    // These are already framebuffer pixels. Applying GUI scale a
+                    // second time made the capture too small or out of bounds.
+                    this.blurRenderer.setFramebufferDimensions(Minecraft.J(), Minecraft.h());
+                    this.blurRenderer.renderBlur(0, 0, 16.0f, 0.0f);
+                }
             }
             RectData screenBounds = new RectData(0.0, 0.0, (double)Minecraft.J(), (double)Minecraft.h());
             if (lastScreenRect != null && (screenBounds.e() != lastScreenRect.e() || screenBounds.R() != lastScreenRect.R())) {
@@ -932,8 +940,10 @@ extends Mod {
     private void renderFrame(Frame frame, List<Frame> reverseRenderOrder) {
         if (!frame.V$src$Z$1xhop3l()) return;
         if (frame instanceof HudModuleConfigFrameBase && !HudModuleConfigFrameBase.isHudEditorContext()) return;
-        boolean previousScope = InevitableRenderScope.setActive(
-                this.activeStack == inevitableStack && InevitableFrameStack.isPanelOrPopup(frame));
+        // Auxiliary controls share the GUI palette, but actual HUD widgets
+        // retain their configured colors even while being positioned.
+        boolean previousScope = InevitableRenderScope.setActive(!this.inputEnabled
+                && !(frame instanceof HudModuleFrameBase));
         try {
             frame.c();
             if (this.activeStack instanceof ClickGuiFrameManager && ((ClickGuiFrameManager)this.activeStack).isMainLayerHudFrame(frame)) {
@@ -971,7 +981,10 @@ extends Mod {
         if (this.activeStack != null) {
             for (Frame frame : new ArrayList<Frame>(this.activeStack.Y())) BindableInputComponent.cancelCapturesInTree(frame);
         }
-        if (this.activeStack == inevitableStack) inevitableStack.closeTransients();
+        if (this.activeStack != inevitableStack) this.switchFrameStack(inevitableStack);
+        this.closeInevitableTool();
+        this.closeInevitableSearch();
+        inevitableStack.closeTransients();
         super.onDisable();
         this.disableBlurShader();
         InvWalkSettingsState.setPressed((KeyBinding)Minecraft.gameSettings().y$src$Lgg_vape_wrapper_impl_KeyBinding_$1hvjjoh(), (boolean)false);
@@ -1073,9 +1086,7 @@ extends Mod {
     }
 
     public void disableBlurShader() {
-        if (((ClientSettings)Vape.INSTANCE.getModManager().getMod(ClientSettings.class)).blurBackground.getEffectiveValue().booleanValue()) {
-            ShaderGroupRenderStateManager.getInstance().disable();
-        }
+        ShaderGroupRenderStateManager.getInstance().disable();
     }
 
     /** A temporary floating search does not overwrite the user's saved style. */
@@ -1083,55 +1094,151 @@ extends Mod {
         return this.forcedLegacySearch || this.floatingSearchBarMode.isSelected();
     }
 
-    public void openClassicSearch() {
-        this.forcedLegacySearch = true;
-        this.switchFrameStack(mainStack);
-        if (moduleSearchFrame == null) return;
-        moduleSearchFrame.n$src$Lgg_vape_ui_click_frame_impl_ModuleSearchFrameHe$xia8v2().s();
-        gg.vape.ui.click.component.input.ModuleSearchInputComponent input =
-                moduleSearchFrame.n$src$Lgg_vape_ui_click_frame_impl_ModuleSearchFrameHe$xia8v2().A$src$Lgg_vape_ui_click_component_input_ModuleSearchIn$1efzz7n();
-        input.setVisible(true);
-        input.requestFocus();
-        moduleSearchFrame.U();
+    /** Compatibility entry points now stay inside the Inevitable experience. */
+    public void openClassicSearch() { this.openInevitableSearch(); }
+    public void openClassicTools(Class<? extends Frame> frameClass) {
+        if (frameClass == null) this.switchFrameStack(inevitableStack);
+        else this.openInevitableTool(frameClass);
+    }
+    public void openClassicModule(Mod module) { this.openInevitableModule(module); }
+
+    public void setInevitableQuery(String query) {
+        this.inevitableQuery = query == null ? "" : query;
+        this.refreshInevitableFilter();
     }
 
-    public void openClassicTools(Class<? extends Frame> frameClass) {
-        this.forcedLegacySearch = false;
-        this.switchFrameStack(mainStack);
-        if (frameClass == null) return;
-        Frame frame = ClientSettings.getFrame(frameClass);
-        if (frame != null) {
-            frame.t(true, false);
-            frame.U();
+    public boolean isInevitableFavoritesOnly() { return this.inevitableFavoritesOnly; }
+    public boolean isInevitableFavoriteEditor() { return this.inevitableFavoriteEditor; }
+
+    public void toggleInevitableFavorites() {
+        this.inevitableFavoritesOnly = !this.inevitableFavoritesOnly;
+        this.refreshInevitableFilter();
+    }
+
+    public void refreshInevitableFilter() {
+        for (Frame frame : allFrames) {
+            if (frame instanceof InevitableModuleFrame) {
+                ((InevitableModuleFrame)frame).setFilter(this.inevitableQuery, this.inevitableFavoritesOnly);
+            }
         }
     }
 
-    public void openInevitableTool(Class<? extends Frame> frameClass) {
-        this.openClassicTools(frameClass);
+    public void openInevitableSearch() {
+        if (this.activeStack != inevitableStack) this.switchFrameStack(inevitableStack);
+        this.closeInevitableTool();
+        InevitableSearchFrame search = ClientSettings.getFrame(InevitableSearchFrame.class);
+        if (search == null) return;
+        this.inevitableFavoritesOnly = false;
+        this.setInevitableQuery("");
+        search.reset();
+        double scale = Vape.INSTANCE.getClientSettings().getGuiScaleFactor();
+        double width = scale > 0.0 ? Minecraft.J() / (2.0 * scale) : 110.0;
+        search.M(Math.max(0.0, width - 122.0), 5.0);
+        search.t(true, false);
+        inevitableStack.q(search);
+        inevitableStack.v(search);
+        search.focus();
     }
 
-    /** Open a legacy module's original editor without reparenting its data-bearing controls. */
-    public void openClassicModule(Mod module) {
-        this.openClassicTools(null);
+    public void closeInevitableSearch() {
+        InevitableSearchFrame search = ClientSettings.getFrame(InevitableSearchFrame.class);
+        if (search != null) {
+            inevitableStack.closePanelPopups(search);
+            inevitableStack.closeEditorTree(search);
+            search.reset();
+            search.t(false, false);
+            inevitableStack.m(search);
+        }
+        this.setInevitableQuery("");
+    }
+
+    /** Show a real controller inside the new stack, with its own consistent back control. */
+    public void openInevitableTool(Class<? extends Frame> frameClass) {
+        if (frameClass == null) return;
+        if (this.activeStack != inevitableStack) this.switchFrameStack(inevitableStack);
+        Frame frame = frameClass == ClientSettingsFrame.class
+                ? ClientSettings.getFrame(InevitableSettingsFrame.class) : ClientSettings.getFrame(frameClass);
+        if (frame == null) return;
+        if (this.inevitableTool == frame) { this.closeInevitableTool(); return; }
+        this.closeInevitableTool();
+        this.closeInevitableSearch();
+        if (frame instanceof ProfilesSettingsFrame) ProfilesSettingsFrame.refreshProfileList();
+        if (frame instanceof OnlineFriendsFrame) ((OnlineFriendsFrame)frame).refreshOnlineData();
+        if (frame instanceof VisibleModuleListFrame) {
+            this.previousVisibilityEditMode = moduleSearchActive;
+            this.inevitableFavoriteEditor = true;
+            moduleSearchActive = true;
+            ClientSettings.refreshModuleCategoryHeaders();
+            VisibleModuleListFrame.e();
+        }
+        this.inevitableTool = frame;
+        frame.t(true, false);
+        frame.H(true);
+        double scale = Vape.INSTANCE.getClientSettings().getGuiScaleFactor();
+        double width = scale > 0.0 ? Minecraft.J() / (2.0 * scale) : 400.0;
+        double height = scale > 0.0 ? Minecraft.h() / (2.0 * scale) : 300.0;
+        frame.t(Math.max(40.0, height - 60.0));
+        frame.M(Math.max(0.0, (width - frame.A()) / 2.0), Math.max(30.0, (height - Math.min(frame.L(), height - 60.0)) / 2.0));
+        frame.l$src$V$1mibm4x();
+        inevitableStack.q(frame);
+        inevitableStack.v(frame);
+        this.inevitableToolChrome = new InevitableToolChromeFrame(frame);
+        inevitableStack.q(this.inevitableToolChrome);
+    }
+
+    public void closeInevitableTool() {
+        Frame frame = this.inevitableTool;
+        if (frame == null) return;
+        if (frame instanceof ProfilesSettingsFrame) ((ProfilesSettingsFrame)frame).closePopupAndDiscardDraft();
+        if (frame instanceof OnlineFriendsFrame) {
+            // The legacy helper clears the owner's popup list. Close nested
+            // editors first while their ownership links are still available.
+            inevitableStack.closePanelPopups(frame);
+            ((OnlineFriendsFrame)frame).closeAllPopups();
+        }
+        if (frame instanceof gg.vape.ui.click.frame.SettingsSubpageFrame) {
+            gg.vape.ui.click.frame.SettingsSubpageFrame subpage = (gg.vape.ui.click.frame.SettingsSubpageFrame)frame;
+            subpage.K$src$V$qg5iru();
+            if (subpage.H$src$Lgg_vape_ui_click_frame_CenteredPopupFrame_$1qmombx() != null) subpage.p();
+        }
+        BindableInputComponent.cancelCapturesInTree(frame);
+        inevitableStack.closePanelPopups(frame);
+        inevitableStack.closeEditorTree(frame);
+        frame.t(false, false);
+        inevitableStack.m(frame);
+        if (this.inevitableToolChrome != null) inevitableStack.m(this.inevitableToolChrome);
+        this.inevitableToolChrome = null;
+        this.inevitableTool = null;
+        if (this.inevitableFavoriteEditor) {
+            this.inevitableFavoriteEditor = false;
+            moduleSearchActive = this.previousVisibilityEditMode;
+            ClientSettings.refreshModuleCategoryHeaders();
+            this.refreshInevitableFilter();
+        }
+        activeComponent = null;
+    }
+
+    public void openInevitableModule(Mod module) {
+        if (module == null) return;
+        if (this.activeStack != inevitableStack) this.switchFrameStack(inevitableStack);
+        this.closeInevitableTool();
+        this.closeInevitableSearch();
+        this.inevitableFavoritesOnly = false;
+        this.refreshInevitableFilter();
+        inevitableStack.syncModules();
+        InevitableCategory group = InevitableCategory.forModule(module.getCategory().getName(), module.getName());
         for (Frame frame : allFrames) {
-            if (frame.getClass() != ModuleCategoryFrame.class) continue;
-            ModuleCategoryFrame category = (ModuleCategoryFrame)frame;
-            if (category.G$src$Lgg_vape_module_Category_$qyt4o7() != module.getCategory()) continue;
-            gg.vape.ui.click.component.module.ModuleComponent row = category.W(module);
-            if (row == null) continue;
-            category.t(true, false);
-            if (category.q()) category.w();
+            if (!(frame instanceof InevitableModuleFrame) || ((InevitableModuleFrame)frame).group() != group) continue;
+            InevitableModuleFrame panel = (InevitableModuleFrame)frame;
+            if (panel.q()) panel.w();
+            gg.vape.ui.click.component.module.ModuleComponent row = panel.W(module);
+            if (row == null) return;
+            panel.t(true, false);
             row.setVisible(true);
             if (!row.isExpanded()) row.expandValueComponents();
-            category.l$src$V$1mibm4x();
-            category.U();
+            panel.l$src$V$1mibm4x();
+            inevitableStack.v(panel);
             return;
-        }
-        this.openClassicSearch();
-        if (moduleSearchFrame != null) {
-            moduleSearchFrame.n$src$Lgg_vape_ui_click_frame_impl_ModuleSearchFrameHe$xia8v2()
-                    .A$src$Lgg_vape_ui_click_component_input_ModuleSearchIn$1efzz7n().setText(module.getName());
-            moduleSearchFrame.D(module.getName());
         }
     }
 
@@ -1153,6 +1260,7 @@ extends Mod {
 
     public void switchFrameStack(FrameStackManager frameStackManager) {
         if (frameStackManager == null) return;
+        if (frameStackManager == mainStack || frameStackManager == clickGuiFrameManager) frameStackManager = inevitableStack;
         FrameStackManager previous = this.activeStack;
         if ((previous == inevitableStack || previous == mainStack || previous instanceof ClickGuiFrameManager)
                 && frameStackManager != inevitableStack && frameStackManager != mainStack

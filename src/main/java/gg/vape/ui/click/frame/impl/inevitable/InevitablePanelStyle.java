@@ -3,6 +3,7 @@ package gg.vape.ui.click.frame.impl.inevitable;
 import gg.vape.Vape;
 import gg.vape.ui.font.SmoothFontRenderer;
 import gg.vape.utils.render.GuiRenderPrimitives;
+import gg.vape.utils.render.ImageRenderer;
 import java.awt.Color;
 
 /** The click GUI's neutral palette; configured HUD colors are not changed. */
@@ -44,7 +45,7 @@ public final class InevitablePanelStyle {
     }
 
     public static void wordmark(double x, double y) {
-        SmoothFontRenderer font = Vape.INSTANCE.getFontManager().W(1.05, true);
-        font.d(gg.vape.brand.InevitableBrand.wordmark(), x, y, WHITE);
+        // The supplied artwork is cropped without altering its transparent edges.
+        ImageRenderer.drawImage(WHITE, (float)x, (float)y, "inevitable-wordmark", 79.74f, 30.0f, false);
     }
 }

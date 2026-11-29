@@ -21,6 +21,7 @@ implements GuiClickListener {
     @Override
     public void onPrimaryClick() {
         Vape.INSTANCE.getModuleProfileMetadataCodec().removeModule(this.module);
+        gg.vape.module.none.ClientSettings.INSTANCE.refreshInevitableFilter();
         this.categoryFrame.l$src$Z$193vdc5();
     }
 }

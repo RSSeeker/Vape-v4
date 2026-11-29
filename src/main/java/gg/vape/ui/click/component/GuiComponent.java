@@ -142,6 +142,15 @@ implements GuiComponentContract {
         if (this.disabledOverlayColor == null) {
             this.disabledOverlayColor = GuiComponent.J.i;
         }
+        // The neutral palette belongs to the GUI render pass, not the shared
+        // theme: HUD widgets and custom colors must retain their saved colors.
+        if (gg.vape.ui.click.frame.impl.inevitable.InevitableRenderScope.isActive()) {
+            Color color = this.disabledOverlayColor;
+            if (color == GuiComponent.J.i) return gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle.BLACK;
+            if (color == GuiComponent.J.r) return gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle.VALUE_BACKGROUND;
+            if (color == GuiComponent.J.H || color == GuiComponent.J.S) return gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle.BORDER;
+            if (color == GuiComponent.J.m) return gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle.HOVER_BACKGROUND;
+        }
         return this.disabledOverlayColor;
     }
 

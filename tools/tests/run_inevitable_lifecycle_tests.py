@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]
 STUBS = {
     "org/jetbrains/annotations/NotNull.java": """package org.jetbrains.annotations; public @interface NotNull {}""",
     "gg/vape/Vape.java": """package gg.vape; public class Vape { public static final Vape INSTANCE=new Vape(); public final Settings settings=new Settings(); public Settings getClientSettings(){return settings;} public Object getSyncThread(){return null;} public void saveAndStop(){} public static void debugLog(String s){} public static class Settings { public double getGuiScaleFactor(){return 1;} } }""",
-    "gg/vape/wrapper/impl/Minecraft.java": """package gg.vape.wrapper.impl; public class Minecraft { public static int J(){return 1600;} public static int h(){return 900;} }""",
-    "gg/vape/module/none/ClientSettings.java": """package gg.vape.module.none; import gg.vape.ui.click.component.GuiComponent; import gg.vape.ui.click.frame.*; public class ClientSettings { public static GuiComponent activeComponent; public static FrameStackManager activeStack; public static void removePopup(PopupFrame popup){ if(activeStack!=null)activeStack.m(popup); popup.Q$src$Lgg_vape_ui_click_frame_Frame_$1y8ivjg().s$src$Ljava_util_ArrayList_$1a2240q().remove(popup); } }""",
+    "gg/vape/wrapper/impl/Minecraft.java": """package gg.vape.wrapper.impl; public class Minecraft { public static int width=1600,height=900; public static int J(){return width;} public static int h(){return height;} }""",
+    "gg/vape/module/none/ClientSettings.java": """package gg.vape.module.none; import gg.vape.ui.click.component.GuiComponent; import gg.vape.ui.click.frame.*; import gg.vape.ui.click.frame.impl.inevitable.InevitableFrameStack; public class ClientSettings { public static GuiComponent activeComponent; public static FrameStackManager activeStack; public static InevitableFrameStack inevitableStack; public static void removePopup(PopupFrame popup){ if(activeStack!=null)activeStack.m(popup); popup.Q$src$Lgg_vape_ui_click_frame_Frame_$1y8ivjg().s$src$Ljava_util_ArrayList_$1a2240q().remove(popup); } }""",
     "gg/vape/ui/click/component/GuiComponent.java": """package gg.vape.ui.click.component; import java.util.*; import gg.vape.ui.click.frame.*; public class GuiComponent { private final List<GuiComponent> children=new ArrayList<GuiComponent>(); private FrameComponent parent; public List<GuiComponent> f(){return children;} public void add(GuiComponent child){children.add(child); child.parent=this instanceof FrameComponent?(FrameComponent)this:parent;} public FrameComponent getParentFrameComponent(){return parent;} public Frame L$src$Lgg_vape_ui_click_frame_Frame_$1djx6sa(){if(this instanceof Frame)return (Frame)this; return parent==null?null:parent.L$src$Lgg_vape_ui_click_frame_Frame_$1djx6sa();} }""",
     "gg/vape/ui/click/frame/FrameComponent.java": """package gg.vape.ui.click.frame; import gg.vape.ui.click.component.GuiComponent; public class FrameComponent extends GuiComponent {}""",
     "gg/vape/ui/click/frame/Frame.java": """package gg.vape.ui.click.frame; import java.util.*; public class Frame extends FrameComponent { private final ArrayList<PopupFrame> popups=new ArrayList<PopupFrame>(); private double x,y,max=300; public ArrayList<PopupFrame> s$src$Ljava_util_ArrayList_$1a2240q(){return popups;} public void W(double d){} public void M(double a,double b){x=a;y=b;} public double G$src$D$1b2f02a(){return x;} public double n(){return y;} public double d$src$D$ibccpu(){return max;} public void t(double d){max=d;} public void l$src$V$1mibm4x(){} }""",
@@ -46,6 +46,7 @@ public final class InevitableLifecycleTest {
         InevitableFrameStack stack=new InevitableFrameStack();
         InevitableModuleFrame first=new InevitableModuleFrame(), second=new InevitableModuleFrame();
         stack.addPanel(first); stack.addPanel(second);
+        ClientSettings.inevitableStack=stack;
         ClientSettings.activeStack=stack;
         ModuleComponent row=new ModuleComponent(); first.add(row);
         BindableInputComponent rowBind=new BindableInputComponent(); row.add(rowBind);
@@ -75,14 +76,40 @@ public final class InevitableLifecycleTest {
         check(ClientSettings.activeComponent==null,"sidecar focus cleared");
         check(stack.Y().contains(unrelated) && untouched.popup==unrelated,"other panel left intact");
         check(first.s$src$Ljava_util_ArrayList_$1a2240q().isEmpty(),"owner popup list cleared");
+
+        GuiComponent source=new GuiComponent(); first.add(source);
+        PopupFrame explicit=new PopupFrame(source,first); stack.q(explicit);
+        BindableInputComponent popupBind=new BindableInputComponent(); explicit.add(popupBind);
+        AbstractListValueComponent popupList=new AbstractListValueComponent(); explicit.add(popupList); popupList.setExpanded(true);
+        FloatingValueDropdownLayer<AbstractListValueComponent> popupSidecar=new FloatingValueDropdownLayer<>(popupList); stack.q(popupSidecar);
+        GuiComponent popupFocus=new GuiComponent(); popupSidecar.add(popupFocus); ClientSettings.activeComponent=popupFocus;
+        ClientSettings.activeStack=new FrameStackManager(); // closing while another stack is active
+        stack.closePopupTree(explicit);
+        check(!popupBind.task.capturing && !popupList.expanded && ClientSettings.activeComponent==null,
+                "closing a popup cancels its bind and clears floating-list focus");
+        check(!stack.Y().contains(explicit) && !stack.Y().contains(popupSidecar)
+                && first.s$src$Ljava_util_ArrayList_$1a2240q().isEmpty(),
+                "inactive-stack popup and floating children are unlinked");
+        ClientSettings.activeStack=stack;
         stack.closeTransients();
         check(!rowBind.task.capturing && rowBind.task.cancellations==1,
                 "navigation cancels module-row binds as well as editor binds");
         check(!stack.Y().contains(unrelated) && untouched.popup==null,"navigation closes remaining popup");
         stack.A();
         check(first.hasLayout() && second.hasLayout(),"first render assigns positions");
+        double originalSecondX=second.G$src$D$1b2f02a();
+        first.M(9.0, 20.0); // user moves one panel away from its automatic position
+        gg.vape.wrapper.impl.Minecraft.width=1200;
+        gg.vape.wrapper.impl.Minecraft.height=720;
+        stack.A();
+        check(first.G$src$D$1b2f02a()==9.0 && first.n()==20.0,"resize retains a dragged panel");
+        check(second.G$src$D$1b2f02a()!=originalSecondX
+                && second.G$src$D$1b2f02a()==InevitableLayout.panelX(600.0,1),
+                "resize repositions untouched automatic panels");
         stack.resetLayout();
         check(!first.hasLayout() && !second.hasLayout(),"layout reset");
+        stack.A();
+        check(first.G$src$D$1b2f02a()==InevitableLayout.panelX(600.0,0),"reset restores the automatic grid");
 
         ThreadBoundExecutor executor=new ThreadBoundExecutor();
         List<String> events=new ArrayList<>();
@@ -96,6 +123,31 @@ public final class InevitableLifecycleTest {
         check(events.size()==1,"worker task remains queued");
         executor.runPending();
         check(events.equals(Arrays.asList("immediate","later","worker")),"drain preserves order");
+
+        FrameStackManager inactive=new FrameStackManager(), active=new FrameStackManager();
+        Frame owner=new Frame(), otherOwner=new Frame();
+        GuiComponent rootSource=new GuiComponent(); owner.add(rootSource);
+        PopupFrame root=new PopupFrame(rootSource,owner); inactive.q(root);
+        GuiComponent childSource=new GuiComponent(); root.add(childSource);
+        PopupFrame childPopup=new PopupFrame(childSource,root); inactive.q(childPopup);
+        GuiComponent otherSource=new GuiComponent(); otherOwner.add(otherSource);
+        PopupFrame otherPopup=new PopupFrame(otherSource,otherOwner); active.q(otherPopup);
+        List<FrameStackManager> allStacks=Arrays.asList(inactive,active);
+        Thread closer=new Thread(()->executor.execute(()->FrameStackManager.removeOwnedPopups(owner,allStacks)));
+        closer.start(); closer.join();
+        check(inactive.Y().contains(root) && inactive.Y().contains(childPopup)
+                && !owner.s$src$Ljava_util_ArrayList_$1a2240q().isEmpty(),
+                "queued close keeps ownership until the UI task runs");
+        ClientSettings.activeStack=active; // the owner stack can change before the task runs
+        executor.runPending();
+        check(!inactive.Y().contains(root) && !inactive.Y().contains(childPopup)
+                && owner.s$src$Ljava_util_ArrayList_$1a2240q().isEmpty()
+                && root.s$src$Ljava_util_ArrayList_$1a2240q().isEmpty(),
+                "queued cleanup unlinks the inactive owner's nested popup tree");
+        check(active.Y().contains(otherPopup) && otherOwner.s$src$Ljava_util_ArrayList_$1a2240q().contains(otherPopup),
+                "cleanup preserves an unrelated active-stack popup");
+        FrameStackManager.removePopupTree(root,allStacks);
+        check(active.Y().contains(otherPopup),"repeat removal is harmless");
         System.out.println("Inevitable popup ownership and UI dispatch checks passed (headless doubles)");
     }
 }
@@ -121,6 +173,7 @@ def main():
                     str(ROOT / "src/main/java/gg/vape/ui/click/frame/FrameStackManager.java"),
                     str(ROOT / "src/main/java/gg/vape/ui/click/frame/impl/inevitable/InevitableFrameStack.java"),
                     str(ROOT / "src/main/java/gg/vape/ui/click/frame/impl/inevitable/InevitableLayout.java"),
+                    str(ROOT / "src/main/java/gg/vape/ui/click/frame/impl/inevitable/InevitableCategory.java"),
                     str(ROOT / "src/main/java/gg/vape/utils/ThreadBoundExecutor.java")]
         classes = tmp / "classes"
         classes.mkdir()

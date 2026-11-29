@@ -76,6 +76,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/brand/InevitableBrand.java': '874d0d95b51970ba647609192bf4db7c84ed177974717555e4970919cce8fe44',
     'gg/vape/brand/InevitablePaths.java': '23f2abc77ff81fd11c72a592a874c32151457451daf0a9cc3f1a0bbc38d9434b',
     'gg/vape/config/ConfigJsonUtils.java': '68a6d60eb5be048c8b4e93d19859f6b4fdf541df1ae7df45a79924b755bd857f',
+    'gg/vape/config/ModuleProfileMetadataCodec.java': '080968ecf215907a692ea5e16d58688df918fea9c029ac10947ca97f5e602095',
     'gg/vape/config/Profile.java': 'e7c3bb51a37bbbe67b23ab3eb38a21d37cc943f05375f465f822c4261b8b5c21',
     'gg/vape/config/ProfileDataRetention.java': '39fa81d74a4dc815564bf55a29e6975d57bd55eb48590856f11fbfcb1d6a3f10',
     'gg/vape/config/ProfileModuleSnapshot.java': 'aa746429d4bb6c46d0d1cb7f97a6f477537cd3ad35b159ab3589f9eb8d6ce66c',
@@ -103,7 +104,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/module/combat/automace/AutoMaceRotationController.java': '875eb671fd24c13467ac5a12f9d15eb5e53e9bf4a4d95eae1c021b5488fed1fc',
     'gg/vape/module/extension/ReloadScriptsModule.java': '77673c39df5d24ca32e9369d7e99b3ef926ea27528f52de19622b4f3fda57133',
     'gg/vape/module/extension/ScriptModule.java': 'd425360c738a98d698cf463948fb46a8fe0e60e42d300064e5bd2d9ebb50dde5',
-    'gg/vape/module/none/ClientSettings.java': '5350edb8c10b08c3c2692609bd3439d73924c9d5d883df09b3f3688442474aba',
+    'gg/vape/module/none/ClientSettings.java': 'cd55b7fc0ebc7a26ec9b0051269f8696d178c7f32a37d6a1ab0b9f6dcb8d6407',
     'gg/vape/module/none/ClientSettingsBooleanValue.java': '2fd453fd444d15129e6136db3e17fcb4f18efc6738d0a77684f71be6c6be52d5',
     'gg/vape/module/none/TextGuiSettings.java': '8c33785f12c438de2ac8d8da7a17450172b8ea0b8706d304e2f36c54e0d4b50a',
     'gg/vape/module/render/Search.java': '05378e2f59303c2bb7407bc7a436b31e3f64fc05dfc800f868cb317508769df5',
@@ -116,10 +117,10 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/module/utility/inventory/HotbarSlotRuleEditorComponent.java': '720ed9f63bc002441ebe151510f39495fe22bb2dc75f8b2bdac75d6fd8bd22b4',
     'gg/vape/module/utility/inventory/HotbarSlotRuleGroupComponent.java': 'f9ba4b12e2710fce644337d97a25233c0bca2c3a56ed5abb3cf9dea73b6fa845',
     'gg/vape/module/utility/inventory/HotbarSlotRuleGroupSelectClickHandler.java': 'a1c98138983cc123f42cf399cbf9bfbb3617888684ff89de51e4f57e54ada54b',
-    'gg/vape/module/utility/inventory/HotbarSlotRuleItemPickerFrame.java': '9cce5797fe72741ddba9fe99e5eeefbb4571d4b5751bf2193dece999cf6da325',
+    'gg/vape/module/utility/inventory/HotbarSlotRuleItemPickerFrame.java': '74a270fe76168a8b3f5eeed72eb99c99a97023c6cb864e0d498b0081935f5a7a',
     'gg/vape/module/utility/inventory/HotbarSlotRuleItemSelectClickHandler.java': '9a36ad9cbdef55e183f70e071228c1668cf6932391c3d9788385d5923a11a3e0',
     'gg/vape/module/utility/inventory/HotbarSlotRuleSlotSelectClickHandler.java': '64aa2d815e0d0c18e94e3118e58a46692705d169426611e8f9631d2e50dff6ed',
-    'gg/vape/module/utility/inventory/HotbarSlotRuleValue.java': '2d0a852bd760da2d1882a13ef940f86ad8f7e015cc6c98419aadf137a2dad4c4',
+    'gg/vape/module/utility/inventory/HotbarSlotRuleValue.java': 'e15783b37bf98f26b563d8d77afad41c383067c5a3f678344522d385f0a39ff9',
     'gg/vape/module/utility/inventory/cleaner/AbstractInventoryFilterRule.java': '568f9e7d38f467d76382aa5656864e5af9e260b3907b49f53fbb477a90932b7c',
     'gg/vape/module/utility/inventory/cleaner/InventoryCleanerProfile.java': '15fa7318e93767ad704830f213bdc141354be4b9c29e10af143e4fd32e2b0051',
     'gg/vape/module/utility/inventory/cleaner/InventoryCleanerProfileValue.java': 'e8019d60c066874922063411a34846c03ac8d17c5fd5a9a15a5fb292ef96ee3f',
@@ -141,7 +142,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/sync/SyncStoreRequestWorker.java': '69a33176d5250f96cd956fab6cdd143fce0cb63475072ea02ac358a8abd80651',
     'gg/vape/ui/click/animation/ThemeColorAnimation.java': 'd804c3d1337275dc209c0f31f3c5396d2af147db7730b42f348db721c80813dd',
     'gg/vape/ui/click/component/DropdownSelectComponent.java': '544dbbd0c4b7413fce8f3ec31083ab856a17301371a0ddd07d17a3236df69500',
-    'gg/vape/ui/click/component/GuiComponent.java': 'fdb7b075c7a63d0a928da49d4b960aaa9cd7a40f9a78a7bca61da3417ae11144',
+    'gg/vape/ui/click/component/GuiComponent.java': 'b436cd72030577b6cf06f31305b871198b9194c5073f353f6f088c395ad4b75a',
     'gg/vape/ui/click/component/PopupMenuButtonComponent.java': '629ff94c779e2a7cf5c0333b9f1fc64000decee595ea2dc974eb357a45397a37',
     'gg/vape/ui/click/component/SelectableTextRowComponent.java': 'e862973ef581a1ade40b19b37c825b03050ff69ce0f424ae08e527605faaf9cb',
     'gg/vape/ui/click/component/TextInputComponentBase.java': '9287c882486be519377011aeaf634798d152009f5a4ce70f2f1ace46bcd5c56d',
@@ -149,7 +150,9 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/ui/click/component/input/BindableInputComponent.java': '2c5770f933a80f9f22c83061fd8544ae3a3a3929edf1e484b945953e93a7d25b',
     'gg/vape/ui/click/component/input/BindableInputComponentCaptureToggleClickHandler.java': '5cb3d1486d48d958dd8ea4278d08b125be12a700812eb66104e8e6a78a8e4298',
     'gg/vape/ui/click/component/input/BindableInputComponentSavingBindCaptureTask.java': 'c93348e76192f41bb0809353b38567556991727f3ece3ab7be9c00961efdf49e',
-    'gg/vape/ui/click/component/module/ModuleComponent.java': '01eed0131e3824e398542c40786f039bf7c19cac81dd611fab2fc6de00276bb9',
+    'gg/vape/ui/click/component/module/ModuleComponent.java': '1dd55ede92df3bf61be6cf47e722efdb5c48bfbacbeb1eaa782c14408f1e425a',
+    'gg/vape/ui/click/component/module/ModuleComponentSelectModuleClickHandler.java': '13f03b980df02cebb68d043b13af94a54e9f6e251280ab3fef25355968540e96',
+    'gg/vape/ui/click/component/module/ModuleComponentToggleModEnabledClickHandler.java': '812c1235b4d3573eeff5b91daa8f8921c83d53257d1519c6bbe5dff7535dfe11',
     'gg/vape/ui/click/component/value/ColorValueDropdownComponent.java': '90779af93237dfd4723d05326fac750d9696c38892d2f756a32724f4aa99dc9f',
     'gg/vape/ui/click/component/value/FloatingValueDropdownLayer.java': '677c59287ed640ccd4e65edafd2a326c60d949e863cee1a641f332ad98446037',
     'gg/vape/ui/click/component/value/ListValueComponent.java': '03190e938cc6abfaff31aacdda34e4a3a100931c0eb4ab9f94ba6ae7eac82b88',
@@ -158,24 +161,35 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/ui/click/component/value/StringMapEntryRemoveHandler.java': 'a0d7835d9181c067f9a9e1b185e9e10a5e7ef65abda17f180a05a72694c2b045',
     'gg/vape/ui/click/component/value/StringMapValueComponent.java': 'af10e2c57445279fea246ce7ba8b990e6ec7b202e2d6feec5af36bdcc1fcccc1',
     'gg/vape/ui/click/component/value/StringValueTextInputComponent.java': '783fcb0acb3b584e79e12f9f8abdb6a361d084f7e5624625646209261ac3189d',
-    'gg/vape/ui/click/component/value/ValueComponentFactory.java': '7655654f4ec3fbb834b5f8e36fd050d95273e98e8a5596331b591884b9a2254e',
-    'gg/vape/ui/click/frame/FrameComponent.java': '4ca7abbdee05fa4c04174ec380fb8edca1cf935053d7bf811724fa21766f8e97',
+    'gg/vape/ui/click/component/value/ValueComponentFactory.java': '2caccc746fd6855e9b2a8cacbcb2a20d6d335c8187a113a583b3ee7332a6d765',
+    'gg/vape/ui/click/frame/CloseableFrameHeaderComponent.java': '21c7e55cccf62b23431d8126a496f3caedeb6c3b8e5e4ebcd72f1ba65a68393d',
+    'gg/vape/ui/click/frame/FrameComponent.java': '9bf5abc42c7cc4e46c691575d7ffe6562da3156934b4a0ea6e6a30c286f621cb',
+    'gg/vape/ui/click/frame/FrameStackManager.java': 'd42a28d42642a3e670043197dd4898c48164e8d288cb649bdd635be6e070b20f',
     'gg/vape/ui/click/frame/FrameHeaderMainLayerClickHandler.java': '8edb5eb311878db1f2705118189dfb7b5ad26cb542d84cf122debe2a54fe897d',
+    'gg/vape/ui/click/frame/FrameToolbarComponent.java': '13193a5a3d3ed1f817a98d392a4b3c71254c2a54eb1bfc828a46575a0715b372',
+    'gg/vape/ui/click/frame/OutlinedFrameBase.java': 'd10336b9b6576d8bd2da0a52e44075a11e1717344f99263ae1f4da8ee928f0ac',
+    'gg/vape/ui/click/frame/impl/ModuleCategoryFrame.java': '65825d0ff682fa59a235814f3729b44d0a7495690aa95349566588c67b1bab15',
+    'gg/vape/ui/click/frame/impl/ModuleCategoryFrameHeader.java': '75b5db42fe86c3445d23e495422ca10586891e2e0f8a4fcf35f219e320ae9c00',
     'gg/vape/ui/click/frame/impl/ModuleSearchFrame.java': '917564e24223a7dfe42e8de936dc4b8ea4e8dee4c4622deab7916e7944605fe0',
     'gg/vape/ui/click/frame/impl/ModuleSearchFrameHeader.java': 'a9e9f2e200971ceaea32f67f572af3759100bbbb5e7746e6301e47bd715d8d27',
     'gg/vape/ui/click/frame/impl/inevitable/InevitableActionRow.java': '7965aedd36c516fbf50e09c7f82d1bfb304c51214b80123a32725d2ed28daf22',
-    'gg/vape/ui/click/frame/impl/inevitable/InevitableCategory.java': '0847892ac3237e4af043f19224f7a36aa1a43eefbc5328d3cffd31e4fe683b3c',
-    'gg/vape/ui/click/frame/impl/inevitable/InevitableFrameStack.java': 'c185c2c16f5b1c726f4082bb2aad37d8da0cbaf87406290d4f82a851d9cdebd8',
-    'gg/vape/ui/click/frame/impl/inevitable/InevitableLayout.java': 'ebcba85260d55bc94b4968d23f84339ae0089215defb3240b0b6bc212c5e2114',
-    'gg/vape/ui/click/frame/impl/inevitable/InevitableModuleFrame.java': 'e52ead991f0d086992b699014d23ba021173f7a0aa3f38cc85c822f96887e08b',
-    'gg/vape/ui/click/frame/impl/inevitable/InevitableModuleHeader.java': 'c3e778de6fc800df648651da5d6bb201a5ada67efc631d5dc218a80c86968aea',
-    'gg/vape/ui/click/frame/impl/inevitable/InevitablePanelFrame.java': 'b6965a31884e2e395044a3cb99ff41bacd201e266c385cf70754d4b843294a41',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableCategory.java': '489491b00dac422f7ebcbcd14da32646613cb02c6d43235e316fa5e5fdd15a3d',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableFrameStack.java': 'c6c9629d50af624474278ed1b210772ada2625ae1d8fd2ee0b843eec1e2fa39e',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableLayout.java': 'f58d6e385016990c4c3ea89e289fb459f483ae9571eb2b9e6dc69557791c0133',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableModuleFrame.java': 'ad2d8bbd631406a9f2e5992fa8362686d3a0d9e13468b55d8f1d0fea7ba9f644',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableModuleHeader.java': 'a2c789354d3e913c308e8db4da3c157813f0d2ad2466c26222af0c9d6af54aa7',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitablePanelFrame.java': 'f2c4d05384e0a89ebc8c7fa46e48140fe3b41ca20326df8b7735386149668788',
     'gg/vape/ui/click/frame/impl/inevitable/InevitablePanelHeader.java': 'cbf9ba1ce712ba2cd3fc7aac5f56ecc55347013c335e8146420ec4ecbdd0c45b',
-    'gg/vape/ui/click/frame/impl/inevitable/InevitablePanelStyle.java': 'a7057c78082ee8cd4a0eca1aaf323b223fb0be5589c59c4f821b0f0277b2194c',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitablePanelStyle.java': 'afc49148bf8fb5e609278938ecba250365950a24651390245ede14165a7460b1',
     'gg/vape/ui/click/frame/impl/inevitable/InevitableRenderScope.java': '57b23cbd78148781ac4af9891fde02947cce1bfff74c5f1087e80ebba4f029cb',
     'gg/vape/ui/click/frame/impl/inevitable/InevitableReturnFrame.java': '8b7038283031eeca629843740a79fac9394b26ef9c2764c55c41b1a04f5dabcf',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableSearch.java': 'c3d1b7dca45be6feb741ea435e62d91634ad8a94dfeca6b01c7e2aa7172d3d08',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableSearchFrame.java': '3d5a5573cf61230e6341d1ef447a1be90fa4ca6d3d9e09f0353c73d80912fc77',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableSettingsFrame.java': 'ca1c19d34950697c5a78f275fdce7a6242da1afbb82bb8e6909c03dfc6f40f93',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableToolChromeFrame.java': 'f27efaa1fb8f4a255810cfd0d9b841bc3a873edda544b713cb0dd09d1e7878d1',
     'gg/vape/ui/click/frame/impl/main/ClickGuiFrameManager.java': 'bc6b768e834df00adc6fd483222f8818be58448f5f489f2d924fced58df44286',
     'gg/vape/ui/click/frame/impl/main/ClickGuiProfilesPage.java': '017e8314b34b7896c5cfe71e73f4984213ac55ae5b171e26493d959181161a1c',
+    'gg/vape/ui/click/frame/impl/online/OnlineConnectionBackdropFrame.java': 'f7b10d8ee9cffad49646775cef5d2d1035bcea9bb3b94d89cb5d964d28953e1a',
     'gg/vape/ui/click/frame/impl/profile/ProfileCreateNameInputComponent.java': '0b17ea0932a2c2bd9313531b463863f610f2f2008db983fc020bf082f970b53a',
     'gg/vape/ui/click/frame/impl/profile/ProfileCreatePanelComponent.java': '7d40dff94caaac75fdd045a286c43b7c341b16099487a45337a4a4f36b5f9e57',
     'gg/vape/ui/click/frame/impl/profile/ProfileCreateSubmitNameInputComponent.java': 'df55e96e82f5dd9e9ae4c592902dcf681f415889f0a393486cd2e027b19ba1b2',
@@ -186,10 +200,11 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/ui/click/frame/impl/profile/ProfileModuleSnapshotRowComponent.java': '22bcffc4f3c66fb06e6254dcc7cd78adbe6cd4728c9a6beff5ed324cfc64d4fb',
     'gg/vape/ui/click/frame/impl/profile/ProfilePublishEditorPanel.java': 'ea59877c6e7e486c6d7a17df93177930ac8b004441e19bab1f1f18ed7c554b9b',
     'gg/vape/ui/click/frame/impl/profile/ProfileSnapshotApplyBarComponent.java': 'bcff9858533ec1b2faf81189d063e714265f3570d3d3ca9af673b79fcc435728',
-    'gg/vape/ui/click/frame/impl/profile/ProfileSnapshotFrame.java': '816c517ad31b7e9578b5f7f0d8dfb3d9fdd90896e5af9ad66a60630d6b4b176c',
+    'gg/vape/ui/click/frame/impl/profile/ProfileSnapshotFrame.java': '7a921d44402f47874d5b6a1f76c58f7f3be9df0e8ba78bcff8dcebadeb2605fa',
     'gg/vape/ui/click/frame/impl/profile/ProfileSnapshotGuiBuilder.java': '2fe5eef2281d3b0b886d42be354b368a63296486198ce049a78da6f133b7b829',
     'gg/vape/ui/click/frame/impl/profile/ProfileSnapshotModuleDetailsPanel.java': '9822c30c611f13e5a53a3c39808711e3b0159a79a4af5bc973f5c1a1df50116a',
     'gg/vape/ui/click/frame/impl/profile/ProfileSnapshotModuleListPanel.java': 'fe6151eec1d74c3d6da5fd250adb6fc965b650dde1d1d1bee7bc462d4633e966',
+    'gg/vape/ui/click/frame/impl/profile/ProfilesSettingsFrame.java': 'a7fca19c99ac78f3f84bff1c422f5ec20600f7724d17085e352704da8ae600d2',
     'gg/vape/ui/click/frame/impl/profile/PublicProfileOwnerDetailsPanel.java': '668b61e95f9d123a5c4dabadf8fd409c53787093ec94e12059b45f049b79519f',
     'gg/vape/ui/click/frame/impl/profile/PublicProfileSnapshotPanelBase.java': '7a5856d1dc485a9d04406a65b07371b6c2c332c106485070657dd1be0d9c0b50',
     'gg/vape/ui/click/frame/impl/profile/PublicProfilesFrame.java': '73e4c7d2d2b29a6ca53084b97b6e4373bea5bdf8611e6c3d8c8f96f19e3a0d2d',
@@ -204,6 +219,12 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/utils/processors/SearchProcessor.java': '5c56e04d99638c1b792e4ae11a68d07bc06a8851b01bff87b7a08bc18f62d0ab',
     'gg/vape/utils/processors/SearchResultIndex.java': '36034fa4b16747487a6e39773bef017cb483d165ed824149c7fc511e6d1df0c2',
     'gg/vape/utils/processors/SearchScanCursor.java': '2681d1941baa725b2601cfb49296e72c4d26797fa10c428e87ae99750fa4a13b',
+    'gg/vape/utils/render/BlurCaptureGeometry.java': 'afae03b3c1df9a530250e44d7fd8fabe7d620a6659852848906e468e74bf8da6',
+    'gg/vape/utils/render/BlurRegionRenderer.java': 'b6cc6e0d6a5d0a092ae3dcabe4cecebfddec8b4baf0c16f64612487f4d7671b6',
+    'gg/vape/utils/render/ImageRenderer.java': 'e674ba447f1ec98fb8c9e6c4bef46b2aa9c9ce7f08f46ff140d3113e16ed4c97',
+    'gg/vape/utils/render/Post117EntityModelFramebufferRenderer.java': 'eec3216e7d49db7c46083782630d557a3f7e7898d4ec43b629776968129ca66c',
+    'gg/vape/utils/render/Post117ItemIconFramebufferRenderer.java': '01b961c78dbacde083cdf7ca777ab225ea0b96f4e49af1c754f5ffd21fe14b2d',
+    'gg/vape/utils/render/RenderBatchBuffer.java': '5ae6c2235446bfcc976e99cacfd03f2c76010350e1e9b8ab14033197c1c0b3e2',
     'gg/vape/utils/render/RenderUtil.java': 'bc01b189ca3b5210148a225635678a4315d1fde246addae826642d7d0b003ce5',
     'gg/vape/utils/render/WorldOverlayGlState.java': '6cda41432aec210105e9046ff95a004e174936ff93b88823c7a28eac8d8995c4',
     'gg/vape/value/BindValue.java': 'f921ba964560a1e960dcc27ca99ffa7450fa61e7a5ff9f11302ac1fd552f4a20',
@@ -243,8 +264,13 @@ JAVA_ADDITIONS = {
     'gg/vape/ui/click/frame/impl/inevitable/InevitablePanelStyle.java',
     'gg/vape/ui/click/frame/impl/inevitable/InevitableRenderScope.java',
     'gg/vape/ui/click/frame/impl/inevitable/InevitableReturnFrame.java',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableSearch.java',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableSearchFrame.java',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableSettingsFrame.java',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableToolChromeFrame.java',
     'gg/vape/utils/processors/SearchResultIndex.java',
     'gg/vape/utils/processors/SearchScanCursor.java',
+    'gg/vape/utils/render/BlurCaptureGeometry.java',
     'gg/vape/utils/render/WorldOverlayGlState.java',
 }
 JAVA_ADDED_CLASSES = {
@@ -271,6 +297,7 @@ JAVA_ADDED_CLASSES = {
     'gg/vape/ui/click/frame/impl/inevitable/InevitableCategory.class',
     'gg/vape/ui/click/frame/impl/inevitable/InevitableFrameStack.class',
     'gg/vape/ui/click/frame/impl/inevitable/InevitableLayout.class',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableModuleFrame$1.class',
     'gg/vape/ui/click/frame/impl/inevitable/InevitableModuleFrame.class',
     'gg/vape/ui/click/frame/impl/inevitable/InevitableModuleHeader.class',
     'gg/vape/ui/click/frame/impl/inevitable/InevitablePanelFrame$Kind.class',
@@ -280,12 +307,17 @@ JAVA_ADDED_CLASSES = {
     'gg/vape/ui/click/frame/impl/inevitable/InevitableRenderScope$1.class',
     'gg/vape/ui/click/frame/impl/inevitable/InevitableRenderScope.class',
     'gg/vape/ui/click/frame/impl/inevitable/InevitableReturnFrame.class',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableSearch.class',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableSearchFrame.class',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableSettingsFrame.class',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableToolChromeFrame.class',
     'gg/vape/ui/click/frame/impl/profile/ProfileSnapshotGuiBuilder$1.class',
     'gg/vape/utils/processors/SearchResultIndex$1.class',
     'gg/vape/utils/processors/SearchResultIndex$Entry.class',
     'gg/vape/utils/processors/SearchResultIndex$Position.class',
     'gg/vape/utils/processors/SearchResultIndex.class',
     'gg/vape/utils/processors/SearchScanCursor.class',
+    'gg/vape/utils/render/BlurCaptureGeometry.class',
     'gg/vape/utils/render/WorldOverlayGlState.class',
 }
 ENHANCED_MODULE_SOURCES = {
@@ -356,6 +388,7 @@ APPROVED_RESOURCES = {
     'src/main/resources/resources/chinese.properties.txt': '6944cf232204cbcf0be9c437082b9f54d0b1cfd264b3f7c9b9df3c980f58ade4',
     'src/main/resources/resources/english.properties.txt': '6cc2d3e49e241a0c3370d7d945a9a7f17f01a53a5b8668259e7150895f767ea3',
     'src/main/resources/resources/french.properties.txt': 'cc0fbdb77513a4e4323d8be002840dbbfb6fce4772592c7f337ea19174c20a71',
+    'src/main/resources/resources/textures/inevitable-wordmark.png': '15d674fb74d602499d43325321d4659e36ba04d4d1b9f31b4d8805d12d402923',
     'src/main/resources/resources/textures/v4.png': '5e612cd45fd657b4ebfadd752ea9219b4e9cd32456cff3707c06878a7846c4f9',
     'src/main/resources/resources/textures/vapelogo.png': '6121c4c831eb27fe572b8791f9192de6e54e7075f17bd9a59eff85ee6badbde8',
 }
@@ -363,6 +396,7 @@ NATIVE_DELETIONS = {
     'native/vape-v4.21.ico': 'cd857a1b00744675357b7fc4d889e7a0845920d2fae0111ece9b475e193df3a2',
 }
 RESOURCE_ADDITIONS = {
+    'src/main/resources/resources/textures/inevitable-wordmark.png',
     'src/main/resources/META-INF/inevitable-version.properties',
 }
 TEXT_SUFFIXES = {
@@ -586,6 +620,9 @@ APPROVED_PRODUCT_RESOURCE_CHANGES = {
     'resources/textures/v4.png': '5e612cd45fd657b4ebfadd752ea9219b4e9cd32456cff3707c06878a7846c4f9',
     'resources/textures/vapelogo.png': '6121c4c831eb27fe572b8791f9192de6e54e7075f17bd9a59eff85ee6badbde8',
 }
+APPROVED_PRODUCT_RESOURCE_ADDITIONS = {
+    'resources/textures/inevitable-wordmark.png': '15d674fb74d602499d43325321d4659e36ba04d4d1b9f31b4d8805d12d402923',
+}
 
 
 def product_resource(name):
@@ -669,11 +706,15 @@ def audit_jars(reference_jar, english_jar, release_jar):
 
     ref_resources = zip_hashes(reference_jar, product_resource)
     eng_resources = zip_hashes(english_jar, product_resource)
-    same_inventory(ref_resources, eng_resources, "Product resource")
+    additions = set(APPROVED_PRODUCT_RESOURCE_ADDITIONS)
+    require(not (ref_resources.keys() & additions), "A reviewed product resource addition exists in the baseline")
+    require(ref_resources.keys() | additions == eng_resources.keys(),
+            "Product resource inventory changed; missing=" + str(sorted(ref_resources.keys() - eng_resources.keys())[:12])
+            + ", added=" + str(sorted(eng_resources.keys() - ref_resources.keys() - additions)[:12]))
     resource_changes = {name for name in ref_resources if ref_resources[name] != eng_resources[name]}
     require(resource_changes == set(APPROVED_PRODUCT_RESOURCE_CHANGES),
             "Unexpected or missing reviewed resource changes: " + str(sorted(resource_changes)))
-    for name, digest in APPROVED_PRODUCT_RESOURCE_CHANGES.items():
+    for name, digest in {**APPROVED_PRODUCT_RESOURCE_CHANGES, **APPROVED_PRODUCT_RESOURCE_ADDITIONS}.items():
         require(eng_resources[name] == digest, "Unreviewed compiled resource: " + name)
 
     release_differences = (sorted(name for name in release_modules
