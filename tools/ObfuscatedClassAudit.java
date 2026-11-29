@@ -67,6 +67,8 @@ public final class ObfuscatedClassAudit {
             "gg/vape/module/render/esp/ESP3D",
             "gg/vape/module/render/esp/ESPOutline",
             "gg/vape/module/render/esp/ESPSkeleton",
+            "gg/vape/module/render/freecam/FreecamModernController",
+            "gg/vape/module/render/hud/FreeLookHudModule",
             "gg/vape/module/render/hud/MotionBlur",
             "gg/vape/module/render/search/SearchBlockChunkScanner",
             "gg/vape/module/utility/inventory/HotbarSlotRuleEditorComponent",

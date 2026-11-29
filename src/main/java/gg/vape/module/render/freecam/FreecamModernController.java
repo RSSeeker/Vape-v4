@@ -16,10 +16,12 @@ import gg.vape.input.KeyboardInput;
 import gg.vape.module.control.SharedModuleControlClaims;
 import gg.vape.module.render.Freecam;
 import gg.vape.module.render.freecam.FreecamController;
+import gg.vape.render.OffscreenRenderContext;
 import gg.vape.utils.MathUtil;
 import gg.vape.wrapper.impl.ActiveRenderInfo;
 import gg.vape.wrapper.impl.EntityOtherPlayerMP;
 import gg.vape.wrapper.impl.EntityPlayerSP;
+import gg.vape.wrapper.impl.ForgeVersion;
 import gg.vape.wrapper.impl.GameProfile;
 import gg.vape.wrapper.impl.KeyBinding;
 import gg.vape.wrapper.impl.Minecraft;
@@ -199,7 +201,7 @@ extends FreecamController<Freecam> {
 
     @EventHandler
     public void onPreRenderTick(EventPreRenderTick event) {
-        if (!this.active) {
+        if (!this.active || OffscreenRenderContext.isRenderingOffscreen()) {
             return;
         }
         this.suppressViewBobbing();
@@ -214,10 +216,13 @@ extends FreecamController<Freecam> {
 
     @EventHandler
     public void onEntityRendererMouseUpdate(EventEntityRendererMouseUpdate event) {
-        if (!this.active) {
+        if (!this.active || OffscreenRenderContext.isRenderingOffscreen()) {
             return;
         }
         this.updateRenderViewPosition(event.getPartialTicks());
+        // 26.2 updates the camera before extraction and may skip renderLevel;
+        // do not leave the local player wearing the temporary camera angles.
+        if (ForgeVersion.MC_26_2.d()) this.restorePlayerRotation();
     }
 
     private void spawnFakePlayer() {
@@ -261,7 +266,7 @@ extends FreecamController<Freecam> {
 
     @EventHandler
     public void onPostEntityRendererMouseUpdate(EventPostEntityRendererMouseUpdate event) {
-        if (!this.active) {
+        if (!this.active || OffscreenRenderContext.isRenderingOffscreen()) {
             return;
         }
         this.restorePlayerRotation();
@@ -284,6 +289,11 @@ extends FreecamController<Freecam> {
         double renderY = this.prevPosY + (this.posY - this.prevPosY) * (double)partialTicks;
         double renderZ = this.prevPosZ + (this.posZ - this.prevPosZ) * (double)partialTicks;
         activeRenderInfo.g(Vec3.create(renderX, renderY, renderZ));
+        if (ForgeVersion.MC_26_2.d()) {
+            // Camera.update already prepared the frustum before this event;
+            // extraction copies it next, so move its origin along with us.
+            activeRenderInfo.repositionCullFrustum(renderX, renderY, renderZ);
+        }
     }
 
     @EventHandler
@@ -306,7 +316,7 @@ extends FreecamController<Freecam> {
 
     @EventHandler
     public void onPreEntityRendererMouseUpdate(EventPreEntityRendererMouseUpdate event) {
-        if (!this.active) {
+        if (!this.active || OffscreenRenderContext.isRenderingOffscreen()) {
             return;
         }
         this.applyCameraToPlayer();
@@ -437,7 +447,7 @@ extends FreecamController<Freecam> {
 
     @EventHandler
     public void onPostRenderTick(EventPostRenderTick event) {
-        if (!this.active) {
+        if (!this.active || OffscreenRenderContext.isRenderingOffscreen()) {
             return;
         }
         this.restorePlayerRotation();

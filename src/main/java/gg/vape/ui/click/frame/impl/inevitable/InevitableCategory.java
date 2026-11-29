@@ -38,6 +38,9 @@ public enum InevitableCategory {
 
     /** Returns null only for internal entries. Unknown categories remain accessible in Other. */
     public static InevitableCategory forModule(String category, String moduleName) {
+        // Freelook is a HUD module with a saved Category.NONE identity. Expose
+        // the same object in Visual without exposing the other internal entries.
+        if ("None".equalsIgnoreCase(category) && "Freelook".equalsIgnoreCase(moduleName)) return VISUAL;
         if (category == null || "None".equalsIgnoreCase(category) || "Favorites".equalsIgnoreCase(category)) return null;
         // Third-party scripts belong together even when their names match a built-in override.
         if ("Extension".equalsIgnoreCase(category)) return EXTENSIONS;

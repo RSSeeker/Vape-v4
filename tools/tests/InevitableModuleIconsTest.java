@@ -28,6 +28,8 @@ public final class InevitableModuleIconsTest {
         check("end_crystal".equals(icon("Crystal Aura", "Combat")), "Crystal Aura uses the supplied crystal");
         check("diamond_sword".equals(icon("Aim Assist", "Combat")), "Aim Assist uses the supplied sword");
         check("compass_00".equals(icon("BaseFinder", "Render")), "BaseFinder uses the supplied compass");
+        check("diamond_ore".equals(icon("Search", "Render")), "Block ESP uses the supplied ore icon");
+        check("spyglass".equals(icon("Freelook", "None")), "Freelook uses the supplied spyglass");
         check("mace".equals(icon("AutoMace", "Combat")), "mace mapping");
         check("diamond_axe".equals(icon("ShieldBreaker", "Combat")), "shield breaker mapping");
         check("red_bed_head_up".equals(icon("BedBreaker", "Minigames")), "bed mapping");

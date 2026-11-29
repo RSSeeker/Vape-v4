@@ -10,6 +10,7 @@ extends Bendable {
     private BindActivationMode activationMode = BindActivationMode.TOGGLE;
     private static String[] legacyStrings;
     private final Mod module;
+    private final boolean supportsActivationMode;
 
     public static void setLegacyStrings(String[] strings) {
         legacyStrings = strings;
@@ -26,7 +27,12 @@ extends Bendable {
     }
 
     public ModBendable(Mod module) {
+        this(module, true);
+    }
+
+    public ModBendable(Mod module, boolean supportsActivationMode) {
         this.module = module;
+        this.supportsActivationMode = supportsActivationMode;
     }
 
     @Override
@@ -55,7 +61,7 @@ extends Bendable {
 
     @Override
     public boolean supportsActivationMode() {
-        return true;
+        return this.supportsActivationMode;
     }
 
     @Override
@@ -88,7 +94,8 @@ extends Bendable {
 
     @Override
     public void setActivationMode(BindActivationMode activationMode) {
-        this.activationMode = activationMode == null ? BindActivationMode.TOGGLE : activationMode;
+        this.activationMode = !this.supportsActivationMode || activationMode == null
+                ? BindActivationMode.TOGGLE : activationMode;
     }
 }
 

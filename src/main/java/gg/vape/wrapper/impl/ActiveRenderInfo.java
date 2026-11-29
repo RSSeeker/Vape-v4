@@ -13,6 +13,10 @@ extends Wrapper {
         MActiveRenderInfo.P(ActiveRenderInfo.vapeInstance.getMappings().hi, this.I, vec3.getObject());
     }
 
+    public boolean repositionCullFrustum(double x, double y, double z) {
+        return ActiveRenderInfo.vapeInstance.getMappings().hi.repositionCullFrustum(this.I, x, y, z);
+    }
+
     public Quaternion G() {
         return new Quaternion(MActiveRenderInfo.d(ActiveRenderInfo.vapeInstance.getMappings().hi, this.I));
     }

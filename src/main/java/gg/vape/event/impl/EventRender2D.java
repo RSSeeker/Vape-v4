@@ -25,6 +25,7 @@ extends Event {
     }
 
     public static void create() {
+        prepareGameThread();
         // WalksyLib 在 GuiRenderer.render 返回时会重合成整帧，这里画的内容会被整块盖掉。
         // 这种情况下跳过常规绘制，改由帧末（blit 之后）补画，见 createAtFramePresent。
         if (gg.vape.compat.WalksyLibCompat.needsDeferredGui()
@@ -39,12 +40,20 @@ extends Event {
      * WalksyLib 的收尾合成覆盖。
      */
     public static void createAtFramePresent() {
+        prepareGameThread();
         createInternal();
     }
 
+    private static void prepareGameThread() {
+        // An offscreen pass temporarily changes the player and camera. Work
+        // queued by another thread must wait until those values are restored.
+        if (!OffscreenRenderContext.isRenderingOffscreen()) {
+            Minecraft.markGameThread();
+            Minecraft.runPendingGameThreadTasks();
+        }
+    }
+
     private static void createInternal() {
-        Minecraft.markGameThread();
-        Minecraft.runPendingGameThreadTasks();
         if (OffscreenRenderContext.isRenderingOffscreen()) {
             return;
         }
@@ -82,6 +91,10 @@ extends Event {
      * modules so they sit below the game's own HUD.
      */
     public static void createHud() {
+        // 26.2 uses the split HUD/GUI callbacks instead of createInternal().
+        // Drain before the world and deferred-draw guards so queued cleanup
+        // can run even when the player has disconnected.
+        prepareGameThread();
         if (gg.vape.compat.WalksyLibCompat.needsDeferredGui()
                 && !gg.vape.compat.WalksyLibCompat.isDeferredPass()) {
             return;
@@ -107,6 +120,7 @@ extends Event {
      * (font is ready here) and the ClickGUI, above the game's HUD.
      */
     public static void createGui() {
+        prepareGameThread();
         if (gg.vape.compat.WalksyLibCompat.needsDeferredGui()
                 && !gg.vape.compat.WalksyLibCompat.isDeferredPass()) {
             return;

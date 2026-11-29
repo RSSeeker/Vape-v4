@@ -275,7 +275,8 @@ extends Wrapper {
     /**
      * 把任务排到渲染/客户端线程执行。Minecraft.execute 的映射只在 1.20.6 以前注册过，
      * 新版本上 MMinecraft.m(...) 返回 null（直接调用会 NPE），所以这里自己维护队列，
-     * 由 EventRender2D 每帧在渲染线程上排空。
+     * 由正常的渲染前回调或 EventRender2D（包括 26.2 的 HUD/GUI 阶段）排空。
+     * 离屏渲染会临时修改玩家状态，不能在其中执行这些任务。
      */
     public static void runPendingGameThreadTasks() {
         Runnable runnable;
@@ -289,7 +290,7 @@ extends Wrapper {
     }
 
     /**
-     * 由渲染 2D 钩子每帧调用，记录真正的客户端/渲染线程。
+     * 由正常的渲染前或 2D 钩子调用，记录真正的客户端/渲染线程。
      * 比线程名或 PRE_TICK_EXECUTOR 的 ownerThread 都可靠：
      * Ixeris 等模组会把事件轮询拆到独立线程，ownerThread 记录的是轮询线程。
      */

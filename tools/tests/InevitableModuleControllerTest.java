@@ -21,18 +21,25 @@ public final class InevitableModuleControllerTest {
     public static void main(String[] args){
         Mod reach=new Mod(Category.COMBAT,"Reach"), hidden=new Mod(Category.COMBAT,"Hidden"),
             aura=new Mod(Category.WORLD,"KillAura"), sprint=new Mod(Category.WORLD,"Sprint"),
-            bridge=new Mod(Category.WORLD,"Bridge"), odd=new Mod(new Category("Network"),"Odd");
+            bridge=new Mod(Category.WORLD,"Bridge"), odd=new Mod(new Category("Network"),"Odd"),
+            freelook=new Mod(new Category("None"),"Freelook"), internal=new Mod(new Category("None"),"GUI");
         hidden.visible=false; reach.favorite=true;
         ScriptModule script=new ScriptModule("Speed");
-        Vape.INSTANCE.manager.mods.addAll(Arrays.asList(sprint,hidden,reach,aura,bridge,script,odd));
+        Vape.INSTANCE.manager.mods.addAll(Arrays.asList(sprint,hidden,reach,aura,bridge,script,odd,freelook,internal));
         InevitableModuleFrame combat=new InevitableModuleFrame(InevitableCategory.COMBAT);
         InevitableModuleFrame movement=new InevitableModuleFrame(InevitableCategory.MOVEMENT);
+        InevitableModuleFrame visual=new InevitableModuleFrame(InevitableCategory.VISUAL);
         InevitableModuleFrame world=new InevitableModuleFrame(InevitableCategory.WORLD);
         InevitableModuleFrame ext=new InevitableModuleFrame(InevitableCategory.EXTENSIONS);
         InevitableModuleFrame other=new InevitableModuleFrame(InevitableCategory.OTHER);
         check(names(combat).equals(Arrays.asList("Hidden","KillAura","Reach")),"combat grouped and sorted");
         check(names(movement).equals(Arrays.asList("Sprint")) && names(world).equals(Arrays.asList("Bridge")),"movement and world separated");
         check(names(ext).equals(Arrays.asList("Speed")) && names(other).equals(Arrays.asList("Odd")),"scripts and unknown category remain accessible");
+        check(names(visual).equals(Arrays.asList("Freelook")) && visual.W(freelook).getModule()==freelook,
+                "Visual presents the existing Freelook object without exposing internal GUI modules");
+        visual.setFilter("free look",false);
+        check(visual.W(freelook).V$src$Z$1xhop3l(),"Freelook is discoverable by spaced name");
+        visual.setFilter("",false);
         check(!combat.W(hidden).V$src$Z$1xhop3l() && combat.W(reach).V$src$Z$1xhop3l(),"hidden modules start hidden");
 
         ModuleComponent reachRow=combat.W(reach); reachRow.expandValueComponents();

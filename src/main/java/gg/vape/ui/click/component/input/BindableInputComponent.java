@@ -188,6 +188,9 @@ extends InteractiveComponent {
     }
 
     String buildTooltipText() {
+        if (!this.supportsActivationModeConfiguration()) {
+            return "Click to bind";
+        }
         String tooltipText = "Click to bind\nShift click to modify bind functionality";
         tooltipText = tooltipText + "\n";
         if (this.isShiftPressed()) {

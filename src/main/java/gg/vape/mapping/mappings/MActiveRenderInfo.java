@@ -17,6 +17,9 @@ extends Mapping {
     public MappingField f;
     public MappingField z;
     public MappingField j;
+    private MappingMethod getCullFrustum;
+    private MappingMethod getCapturedFrustum;
+    private MappingMethod prepareFrustum;
 
     public static Object p(MActiveRenderInfo mActiveRenderInfo, Object object) {
         return mActiveRenderInfo.n(object);
@@ -50,6 +53,21 @@ extends Mapping {
         this.g.invokeVoid(object, object2);
     }
 
+    /** Reposition the already-oriented 26.2 frustum after Freecam moves the camera. */
+    public boolean repositionCullFrustum(Object camera, double x, double y, double z) {
+        if (camera == null || this.getCullFrustum == null || this.getCapturedFrustum == null
+                || this.prepareFrustum == null || this.getCullFrustum.hasResolutionFailed()
+                || this.getCapturedFrustum.hasResolutionFailed() || this.prepareFrustum.hasResolutionFailed()) {
+            return false;
+        }
+        // A captured debug frustum intentionally stays at its original position.
+        if (this.getCapturedFrustum.invokeObject(camera) != null) return true;
+        Object frustum = this.getCullFrustum.invokeObject(camera);
+        if (frustum == null) return false;
+        this.prepareFrustum.invokeVoid(frustum, x, y, z);
+        return true;
+    }
+
     public static float A(MActiveRenderInfo mActiveRenderInfo, Object object) {
         return mActiveRenderInfo.F(object);
     }
@@ -70,6 +88,12 @@ extends Mapping {
     private MActiveRenderInfo(int n) {
         super(MappedClasses.lt);
         int n2 = n;
+        if (ForgeVersion.MC_26_2.d() && MappedClasses.qh != null) {
+            this.getCullFrustum = this.Y("getCullFrustum", true, MappedClasses.qh);
+            this.getCapturedFrustum = this.Y("getCapturedFrustum", true, MappedClasses.qh);
+            this.prepareFrustum = this.registerInstanceMethodForOwner(MappedClasses.qh, "prepare", true,
+                    Void.TYPE, Double.TYPE, Double.TYPE, Double.TYPE);
+        }
         if (ForgeVersion.MC_1_21_6.d()) {
             Class clazz = MappedClasses.qI;
             boolean bl = true;

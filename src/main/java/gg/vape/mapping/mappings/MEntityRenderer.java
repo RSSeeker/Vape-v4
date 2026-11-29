@@ -558,12 +558,14 @@ extends Mapping {
             if (ForgeVersion.MC_1_21_11.d()) {
                 Class[] classArray5;
                 String string21 = ForgeVersion.MC_26_1.d() ? "update" : "updateCamera";
-                if (ForgeVersion.MC_26_1.d()) {
+                if (ForgeVersion.MC_26_1.d() && ForgeVersion.MC_26_2.v()) {
                     Class[] classArray6 = new Class[2];
                     classArray6[0] = MappedClasses.uy;
                     classArray5 = classArray6;
                     classArray6[1] = Boolean.TYPE;
                 } else {
+                    // 1.21.11 updateCamera and 26.2 update take DeltaTracker
+                    // alone. 26.2 moved the boolean to extract/render.
                     Class[] classArray7 = new Class[1];
                     classArray5 = classArray7;
                     classArray7[0] = MappedClasses.uy;

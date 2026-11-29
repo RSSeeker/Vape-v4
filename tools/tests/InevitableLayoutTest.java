@@ -77,6 +77,8 @@ public final class InevitableLayoutTest {
         check(InevitableCategory.forModule("Extension", "Fly") == InevitableCategory.EXTENSIONS, "scripts remain extensions");
         check(InevitableCategory.forModule("Future", "A") == InevitableCategory.OTHER, "unknown category accessible");
         check(InevitableCategory.forModule("None", "GUI") == null, "internal module hidden");
+        check(InevitableCategory.forModule("None", "Freelook") == InevitableCategory.VISUAL, "existing Freelook HUD module exposed in Visual");
+        check(InevitableCategory.forModule("Extension", "Freelook") == InevitableCategory.EXTENSIONS, "a script named Freelook remains an extension");
         check(InevitableSearch.matches("  SAFE   movement ", "Safe Walk", "World MOVEMENT"), "multi-term search across name and group");
         check(InevitableSearch.matches(null, null, null), "empty query matches");
         check(!InevitableSearch.matches("combat reach", "Safe Walk", "World MOVEMENT"), "all search terms required");
