@@ -6,6 +6,7 @@ import gg.vape.reflect.Fabric12110Mappings;
 import gg.vape.reflect.Fabric12111Mappings;
 import gg.vape.reflect.Vanilla1165Mappings;
 import gg.vape.reflect.Fabric262Mappings;
+import gg.vape.reflect.MinecraftRuntimeGuard;
 import gg.vape.reflect.NeoForge1201Mappings;
 import gg.vape.reflect.NeoForge1211Mappings;
 import gg.vape.reflect.Type;
@@ -398,10 +399,17 @@ public class NativeBridge {
                 break;
             }
         }
-        // Force version detection up front: MappedClasses resolves classes
-        // during Vape's constructor, and the NeoForge/Forge mojmap flags must
-        // already be set so those lookups pick the direct-name path.
-        detectVanillaMappingVersion(
+        // Do this before mapping detection or constructing Vape. In particular,
+        // 26.3's SDL3/RenderPearl interfaces must not be guessed as 26.2.
+        ClassLoader gameLoader = NativeBridge.resolveGameClassLoader();
+        String unsupportedReason = MinecraftRuntimeGuard.unsupportedReason(gameLoader);
+        if (unsupportedReason != null) {
+            NativeBridge.sce("UNSUPPORTED: " + unsupportedReason);
+            return;
+        }
+        // MappedClasses resolves classes during Vape's constructor, so the
+        // version flags must already be set using the actual game loader.
+        detectVanillaMappingVersion(gameLoader,
                 Thread.currentThread().getContextClassLoader(),
                 NativeBridge.class.getClassLoader());
         forgeAbsent = !isClassPresent("net.minecraftforge.common.ForgeVersion")
@@ -424,7 +432,6 @@ public class NativeBridge {
         // 游戏日志类（LogUtils）时会报 "SLF4JServiceProvider not a subtype"。
         // 这里临时把 context ClassLoader 切到游戏类加载器，覆盖整个初始化。
         ClassLoader originalContext = Thread.currentThread().getContextClassLoader();
-        ClassLoader gameLoader = NativeBridge.resolveGameClassLoader();
         if (gameLoader != null && gameLoader != originalContext) {
             Thread.currentThread().setContextClassLoader(gameLoader);
         }
@@ -459,16 +466,8 @@ public class NativeBridge {
      */
     private static ClassLoader resolveGameClassLoader() {
         ClassLoader gameThreadLoader = findGameThreadClassLoader();
-        if (gameThreadLoader != null) {
-            try {
-                if (Class.forName("gfj", false, gameThreadLoader) != null
-                        || Class.forName("net.minecraft.client.Minecraft", false, gameThreadLoader) != null) {
-                    return gameThreadLoader;
-                }
-            }
-            catch (Throwable ignored) {
-                // 继续尝试其他路径。
-            }
+        if (gameThreadLoader != null && MinecraftRuntimeGuard.isGameClassVisible(gameThreadLoader)) {
+            return gameThreadLoader;
         }
         try {
             Class<?> minecraft = Class.forName("net.minecraft.client.Minecraft");
@@ -762,14 +761,8 @@ public class NativeBridge {
 
     /** Maps a readable Minecraft version string (optionally with a loader suffix) to its id. */
     private static int versionIdForVersionName(String rawVersion) {
-        if (rawVersion == null) {
-            return 0;
-        }
-        String version = rawVersion.trim();
-        int suffix = version.indexOf('-');
-        if (suffix > 0) {
-            version = version.substring(0, suffix);
-        }
+        String version = MinecraftRuntimeGuard.stableVersionName(rawVersion);
+        if (version == null) return 0;
         switch (version) {
             case "1.7.10": return 13;
             case "1.8.9": return 15;
@@ -788,8 +781,7 @@ public class NativeBridge {
             case "1.21.11": return 61;
             case "26.1":
             case "26.1.1":
-            case "26.1.2":
-            case "26.1.3": return 100;
+            case "26.1.2": return 100;
             case "26.2": return 110;
             default: return 0;
         }

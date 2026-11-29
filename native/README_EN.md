@@ -10,7 +10,9 @@ for 1.7.10 / 1.8.9 / 1.12.2, and Forge/Vanilla/Fabric for 1.21.11 and 26.1.2 are
 supported; 1.16.5, 1.20.1, 1.21.1 and 26.2 are experimental. Forge-enabled Lunar
 Client and Badlion Client 1.8.9 instances are also supported. Minecraft 1.21.11
 and 26.2 Fabric target Fabric Loader 0.19.3; other Fabric versions are outside
-the current support scope.
+the current support scope. The 26.1 mapping family is also selected for 26.1
+and 26.1.1, but those have not been tested in live gameplay. Minecraft 26.3 is
+not ported; detectable SDL runtimes and readable snapshots are rejected.
 Minecraft 1.16.5 support is incomplete and may have mapping, rendering, and
 module compatibility problems.
 

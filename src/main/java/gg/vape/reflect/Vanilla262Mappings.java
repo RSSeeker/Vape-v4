@@ -1,18 +1,12 @@
 package gg.vape.reflect;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/** Resolves official names in the unobfuscated Minecraft 26.1.2/26.2 client. */
+/** Resolves official names in the unobfuscated Minecraft 26.1–26.2 clients. */
 public final class Vanilla262Mappings {
     private static final String MINECRAFT_CLASS =
             "net/minecraft/client/Minecraft";
@@ -48,7 +42,7 @@ public final class Vanilla262Mappings {
     }
 
     /**
-     * Returns the recovered protocol version (100 for 26.1.2, 110 for 26.2)
+     * Returns the recovered mapping-family id (100 for 26.1–26.1.2, 110 for 26.2)
      * when the running client matches the recovered 26.x structure, or 0 when
      * the runtime does not look like a supported modern Minecraft client.
      */
@@ -77,7 +71,7 @@ public final class Vanilla262Mappings {
                 continue;
             }
             if (matchesMinecraftStructure(minecraftClass)) {
-                int protocol = matchesVersionMetadata(minecraftClass);
+                int protocol = MinecraftRuntimeGuard.modernProtocol(minecraftClass);
                 if (protocol != 0) {
                     return protocol;
                 }
@@ -104,57 +98,6 @@ public final class Vanilla262Mappings {
         catch (LinkageError ignored) {
             return false;
         }
-    }
-
-    private static int matchesVersionMetadata(Class<?> minecraftClass) {
-        try (InputStream stream = minecraftClass.getResourceAsStream(
-                "/version.json")) {
-            if (stream == null) {
-                return 0;
-            }
-            JsonElement element = new JsonParser().parse(new InputStreamReader(
-                    stream, StandardCharsets.UTF_8));
-            if (!element.isJsonObject()) {
-                return 0;
-            }
-            JsonObject version = element.getAsJsonObject();
-            if (getInteger(version, "java_version") != 25) {
-                return 0;
-            }
-            String id = getString(version, "id");
-            String name = getString(version, "name");
-            if (id != null && id.equals(name)) {
-                boolean is261Family = id.startsWith("26.1")
-                        && (id.length() == 4 || id.charAt(4) == '.');
-                boolean is262Family = id.startsWith("26.2")
-                        && (id.length() == 4 || id.charAt(4) == '.');
-                if (is261Family) {
-                    return 100;
-                }
-                if (is262Family) {
-                    return 110;
-                }
-            }
-            return 0;
-        }
-        catch (Exception ignored) {
-            return 0;
-        }
-        catch (LinkageError ignored) {
-            return 0;
-        }
-    }
-
-    private static String getString(JsonObject object, String name) {
-        JsonElement value = object.get(name);
-        return value != null && value.isJsonPrimitive()
-                ? value.getAsString() : null;
-    }
-
-    private static int getInteger(JsonObject object, String name) {
-        JsonElement value = object.get(name);
-        return value != null && value.isJsonPrimitive()
-                ? value.getAsInt() : Integer.MIN_VALUE;
     }
 
     private static Class<?> resolveRuntimeClass(

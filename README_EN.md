@@ -178,8 +178,12 @@ The table below describes the recovery project's intended coverage, not a live g
 | 1.21.1 | △ Experimental | △ Experimental | - |
 | 1.21.10 | △ Experimental | △ Experimental | - |
 | 1.21.11 | ✓ | ✓ | ✓ |
+| 26.1 / 26.1.1 | △ Unverified | △ Unverified | △ Unverified |
 | 26.1.2 | ✓ | ✓ | ✓ |
 | 26.2 | △ Experimental | △ Experimental | △ Experimental |
+| 26.3 | - Not ported | - Not ported | - Not ported |
+
+The existing 26.1 mapping family is selected for 26.1 and 26.1.1 as well as 26.1.2, but neither those versions nor the new features have been tested in live gameplay. For 26.3, SDL3 input and the RenderPearl pipeline require a real port; the client refuses a detectable SDL runtime rather than treating it as 26.2. Readable snapshot and pre-release metadata is also rejected. When a launcher hides version metadata, detection is best-effort, not a guarantee.
 
 **1.21.10 is an experimental port on Forge 60.x, NeoForge and Vanilla alike - features may be incomplete (NeoForge shares the Forge row); Fabric is not supported**.
 

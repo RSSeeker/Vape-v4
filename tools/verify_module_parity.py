@@ -25,6 +25,8 @@ BASE_COMMIT = "36aa9fb4890b2845de3452f008a334d0d08b774f"
 # Pin their complete contents so an unrelated change cannot hide inside an
 # approved file. Deliberate future changes require a fresh parity review.
 APPROVED_SOURCES = {
+    'gg/vape/reflect/MinecraftRuntimeGuard.java': 'd02d1eea3d0e815f26cd96bc02f1f2bb04be910fa34174a9ca0952742e11ff77',
+    'gg/vape/reflect/Vanilla262Mappings.java': 'b27d5e66be139b311f8534fa55699066e684c2d893dfef2e6e50ecd0e6dd0eca',
     'gg/vape/Vape.java': '8b20ca96d06d50ce6b1f35fc9a489b343ff1e84e448de69027ca149b675cb1c8',
     'gg/vape/config/ClientSettings.java': '952394203b5bbf400c33696608cd7028e6ec6c148af174b02a9e430d95ead701',
     'gg/vape/config/LocalConfigStore.java': '3367088d25e13d7ae5210b9e2218d2c7e4ae074a59c30ff8e09f49a959420245',
@@ -41,7 +43,7 @@ APPROVED_SOURCES = {
     'gg/vape/manager/client/OnlineSettings.java': 'af6318641bfe2af5cb97304f25e24ceb58d9b6c589ada61f1d0184ecba07ad68',
     'gg/vape/mapping/JavassistMappingTask.java': 'dc86afb17202af0dd75004739f6e77391fff9e69247ae0bdacdff8104bae1d06',
     'gg/vape/notification/NotificationSoundPlayer.java': '7da78b2b84033e44828797e091eb1a27e90d9d9c3648b9b5d61c24326d73e09c',
-    'gg/vape/runtime/NativeBridge.java': 'ca5f8024b13b55a1143090742859dc7605d94962f8eae74fb78c35939c0b23de',
+    'gg/vape/runtime/NativeBridge.java': '83c483039f1387b7324383fcc94f4967d4356678bb575c89041e1a44a9f95145',
     'gg/vape/service/VapeServiceApplication.java': 'd8e7531cbe4e83cb6ecf48b00825bbaf1cc403a1d920f4e95e8f218beff5ab39',
     'gg/vape/service/VapeServiceLauncher.java': '6b2b6a667e1046a9b75b3339967951ec23a19451d6457c248a54082da7b0b3c1',
     'gg/vape/service/http/LegacyHttpServer.java': '5e024bda6742cef48aef842d7371a32eda82196abd3ac86f977d8abb7149ccd0',
@@ -254,6 +256,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/value/ValueSnapshot.java': '3c9214fbfdcb64a7db21c7f6c9a5d75000af4c6d97edd50ddd1342e965a58bb8',
 }
 JAVA_ADDITIONS = {
+    'gg/vape/reflect/MinecraftRuntimeGuard.java',
     'gg/vape/module/render/BaseFinder.java',
     'gg/vape/module/render/basefinder/BaseEvidenceScorer.java',
     'gg/vape/wrapper/impl/LoadedBlockEntitySnapshot.java',
@@ -289,6 +292,9 @@ JAVA_ADDITIONS = {
     'gg/vape/utils/render/WorldOverlayGlState.java',
 }
 JAVA_ADDED_CLASSES = {
+    'gg/vape/reflect/MinecraftRuntimeGuard$1.class',
+    'gg/vape/reflect/MinecraftRuntimeGuard$Version.class',
+    'gg/vape/reflect/MinecraftRuntimeGuard.class',
     'gg/vape/module/render/BaseFinder.class',
     'gg/vape/module/render/basefinder/BaseEvidenceScorer$1.class',
     'gg/vape/module/render/basefinder/BaseEvidenceScorer$Bucket.class',

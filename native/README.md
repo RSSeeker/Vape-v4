@@ -8,7 +8,8 @@
 的 Forge 与 Vanilla，以及 1.21.11 与 26.1.2 的 Forge/Vanilla/Fabric 为支持项；
 1.16.5、1.20.1、1.21.1、26.2 为实验性）。此外还支持 Forge 环境下的 Lunar Client
 与 Badlion Client 1.8.9 注入。Minecraft 1.21.11 与 26.2 的 Fabric 目标为
-Fabric Loader 0.19.3，其它 Fabric 版本不在当前支持范围内。
+Fabric Loader 0.19.3，其它 Fabric 版本不在当前支持范围内。26.1 和 26.1.1 使用
+26.1 映射，但尚未实机验证。26.3 尚未适配；可检测的 SDL 运行时和可读取的快照会被拒绝。
 Minecraft 1.16.5 的支持不完整，可能存在映射、渲染与模块兼容性问题。
 
 Badlion Client 1.8.9 会在 JVMTI 类重定义之后重跑它自己的运行时转换器。在 JVMTI
