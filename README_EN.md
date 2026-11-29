@@ -85,8 +85,8 @@ These controls are implemented and covered by headless tests, but have not yet b
 
 - AimAssist reacquires without the old block-break cooldown, and clickers no longer add an extra fixed activation delay; configured delays, CPS pacing and game cooldowns still apply.
 - AutoMace and HitSwap's Stun Slam coordinate an axe attack and mace follow-up; ShieldBreaker uses the same swap ownership. Modern swap-owned clicks require both key-consumption and attack-loop hooks, and are revalidated before the controller attack. If a hook fails to install, the guarded click is not queued. Legacy ShieldBreaker uses a less precise same-target fallback.
-- Manual CrystalAura no longer waits for a cycle delay before its first action; the configured interval still applies after an action, including after target loss or a toggle. Auto mode's explicit activation delay remains unchanged.
-- These paths have headless state-machine and synthetic bytecode tests only. A local attack event is not confirmation that a server accepted a hit or broke a shield; test against the actual game and server.
+- Manual CrystalAura no longer waits for a cycle delay before its first placement. Normal placements are still paced from the latest placement click or crystal attack, including after target loss or a toggle; Rapid fire retains its special same-tick path. Auto mode's explicit activation delay remains unchanged.
+- These paths have headless state-machine and synthetic bytecode tests only. Off-thread input and slot restoration still need live verification. A local attack event is not confirmation that a server accepted a hit or broke a shield; test against the actual game and server.
 
 **GUI loader**
 
