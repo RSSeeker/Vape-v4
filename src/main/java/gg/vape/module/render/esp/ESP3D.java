@@ -61,7 +61,7 @@ extends SubModule<ESP> {
                 continue;
             }
             AxisAlignedBB normalBounds = baseBounds.expand(entity.b(), entity.b(), entity.b());
-            Color inverseColor = new Color(255 - ((Color)color).getRed(), 255 - ((Color)color).getGreen(), 255 - ((Color)color).getBlue(), 70);
+            Color inverseColor = this.parentEsp.scaleOpacity(new Color(255 - color.getRed(), 255 - color.getGreen(), 255 - color.getBlue(), 70));
             RenderUtil.u(renderX - (normalBounds.getMinX() - normalBounds.getMaxX()) / 2.0, renderY - (normalBounds.getMinY() - entity.N()), renderZ - (normalBounds.getMinZ() - normalBounds.getMaxZ()) / 2.0, normalBounds.getMinZ() - normalBounds.getMaxZ(), normalBounds.getMaxY() - normalBounds.getMinY(), normalBounds.getMinX() - normalBounds.getMaxX(), 0.1, inverseColor, null, cameraX, cameraY, cameraZ);
         }
         OpenGlBackendHolder.backend.setDepthMask(true);

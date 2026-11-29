@@ -42,7 +42,7 @@ extends SubModule<ESP> {
             ModelBipedSkeletonBridge modelBipedSkeletonBridge;
             RenderEntityContext renderEntityContext = RenderEntityContextCache.getOrCreate(entityPlayer, event.getThePlayer());
             if (renderEntityContext.isAttackable()) {
-                color = Color.BLUE;
+                color = this.parent.scaleOpacity(Color.BLUE);
             }
             float partialTicks = Minecraft.getTimer().renderPartialTicks();
             double prevX = entityPlayer.M();

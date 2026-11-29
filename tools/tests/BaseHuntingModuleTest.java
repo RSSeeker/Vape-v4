@@ -171,6 +171,16 @@ public final class BaseHuntingModuleTest {
                 "dropper, shulker, blast furnace and smoker can be enabled");
         check(!(boxAt(0) instanceof HSBAData) && !(boxAt(10) instanceof HSBAData), "outline setting applies to both chest kinds");
         check(RenderUtil.labels.contains("20, 0, 0") && RenderUtil.labels.size()==RenderUtil.boxes.size(), "coordinates label each visible block");
+        number(storage,"opacity",50); RenderUtil.reset(); storage.onRender3D(event);
+        check(boxAt(0).U.equals(new Color(1,255,146,50)), "storage opacity multiplies the configured box alpha");
+        check(new Color(RenderUtil.labelColors.get(0),true).getAlpha()==128
+                && RenderUtil.labelBackgrounds.get(0).getAlpha()==64, "storage opacity scales coordinate text and background");
+        number(storage,"opacity",0); RenderUtil.reset(); storage.onRender3D(event);
+        check(RenderUtil.boxes.isEmpty() && RenderUtil.labels.isEmpty(), "zero opacity hides boxes and labels instead of drawing opaque text");
+        number(storage,"opacity",1); RenderUtil.reset(); storage.onRender3D(event);
+        check(new Color(RenderUtil.labelColors.get(0),true).getAlpha()==4, "very faint text avoids Minecraft's opaque RGB fallback");
+        number(storage,"opacity",100); RenderUtil.reset(); storage.onRender3D(event);
+        check(boxAt(0).U.equals(new Color(1,255,146,100)), "changing opacity never mutates the stored color");
         number(storage,"range",3);
         RenderUtil.reset(); storage.onRender3D(event);
         check(RenderUtil.boxes.size()==1 && boxAt(0)!=null, "storage range uses a 3D distance to the block center");

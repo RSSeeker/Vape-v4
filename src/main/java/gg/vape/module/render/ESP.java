@@ -13,9 +13,11 @@ import gg.vape.module.render.esp.ESPSkeleton;
 import gg.vape.render.OffscreenRenderContext;
 import gg.vape.unmap.ModeOption;
 import gg.vape.utils.MutableColor;
+import gg.vape.utils.render.OverlayOpacity;
 import gg.vape.value.BooleanValue;
 import gg.vape.value.ColorValue;
 import gg.vape.value.ModeValue;
+import gg.vape.value.NumberValue;
 import gg.vape.wrapper.impl.Entity;
 import gg.vape.wrapper.impl.EntityLivingBase;
 import gg.vape.wrapper.impl.EntityPlayerSP;
@@ -41,6 +43,7 @@ extends Mod {
     private final ModeOption skeletonMode;
     public final BooleanValue showName;
     public final ColorValue playerColor;
+    private final NumberValue opacity;
     public final BooleanValue hideBots;
     private final ModeOption twoDimensionalMode;
     public final BooleanValue showExpandedHitbox;
@@ -55,6 +58,8 @@ extends Mod {
         this.outlineMode = this.outlineRenderer.getSelectionValue();
         this.skeletonMode = new ESPSkeleton(this, "Skeleton").getSelectionValue();
         this.playerColor = ColorValue.create(this, "Player Color", new Color(-14368924));
+        this.opacity = NumberValue.create(this, "Opacity", "#", "%", 0.0, 100.0, 100.0, 1.0,
+                "Scales ESP colors, health bars and names");
         this.showInvisibles = BooleanValue.create(this, "Invisibles", false, "Show invisibles.");
         this.enemyOnly = BooleanValue.create(this, "Enemy Only", false, "Only render enemies.");
         this.priorityOnly = BooleanValue.create(this, "Priority Only", false, "Only shows the ESP box on friends/enemies.");
@@ -74,9 +79,21 @@ extends Mod {
         this.showName.addDependentValues(this.useDisplayName, this.showNameBackground);
         this.mode.whenEqualTo(this.twoDimensionalMode).applyTo(this.showBoundingBox, this.priorityOnly, this.healthBar, this.showName, this.useDisplayName, this.showNameBackground);
         this.mode.whenEqualTo(this.threeDimensionalMode).applyTo(this.showExpandedHitbox, this.showNormalHitbox);
-        this.addValue(this.playerColor, this.mode, this.showExpandedHitbox, this.showNormalHitbox, this.showBoundingBox, this.priorityOnly, this.healthBar, this.showName, this.useDisplayName, this.showNameBackground, this.showInvisibles, this.hideBots);
+        this.addValue(this.playerColor, this.opacity, this.mode, this.showExpandedHitbox, this.showNormalHitbox, this.showBoundingBox, this.priorityOnly, this.healthBar, this.showName, this.useDisplayName, this.showNameBackground, this.showInvisibles, this.hideBots);
     }
 
+
+    public double opacityPercent() {
+        return this.opacity.getValue();
+    }
+
+    public double opacityFraction() {
+        return OverlayOpacity.fraction(this.opacityPercent());
+    }
+
+    public Color scaleOpacity(Color color) {
+        return OverlayOpacity.scale(color, this.opacityPercent());
+    }
 
     public MutableColor resolveEntityColor(EntityPlayerSP viewer, Object entityHandle) {
         if (OffscreenRenderContext.isRenderingOffscreen()) {
@@ -89,7 +106,7 @@ extends Mod {
         if (!entity.isInstance(MappedClasses.zm)) {
             return null;
         }
-        if (entityHandle.equals(viewer)) {
+        if (entity.equals(viewer)) {
             return null;
         }
         EntityLivingBase entityLivingBase = new EntityLivingBase(entityHandle);
@@ -108,7 +125,10 @@ extends Mod {
             if (mutableColor == null) {
                 mutableColor = this.playerColor.getMutableColor();
             }
-            return new MutableColor(((Color)mutableColor).getRGB(), ((Color)mutableColor).getAlpha());
+            Color color = this.scaleOpacity(mutableColor);
+            // MutableColor and the font renderers both special-case zero alpha;
+            // return no overlay rather than leaving a faint box or opaque label.
+            return color.getAlpha() == 0 ? null : new MutableColor(color);
         }
         return null;
     }

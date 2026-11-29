@@ -116,9 +116,14 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/module/none/ClientSettings.java': 'cd55b7fc0ebc7a26ec9b0051269f8696d178c7f32a37d6a1ab0b9f6dcb8d6407',
     'gg/vape/module/none/ClientSettingsBooleanValue.java': '2fd453fd444d15129e6136db3e17fcb4f18efc6738d0a77684f71be6c6be52d5',
     'gg/vape/module/none/TextGuiSettings.java': '8c33785f12c438de2ac8d8da7a17450172b8ea0b8706d304e2f36c54e0d4b50a',
+    'gg/vape/module/render/ESP.java': '159e63733721fe77db533266921926e19850d0fc0a657c5049081aaa9e96c825',
     'gg/vape/module/render/Search.java': '05378e2f59303c2bb7407bc7a436b31e3f64fc05dfc800f868cb317508769df5',
     'gg/vape/module/render/SpawnerFinder.java': '4c474af1ee0ec9d2831532a61d1cfaeadc50ede78dde44b19fa692b5773bb99f',
-    'gg/vape/module/render/StorageESP.java': '2ca853d26f932c541969262e2dc648d2972de19e5b80a93d719d2b9cea5133e5',
+    'gg/vape/module/render/StorageESP.java': 'c55efe6eed7281efce22d05ac8f2ffffdc3e4631f7209f867a96e7ca102f60b7',
+    'gg/vape/module/render/esp/ESP2D.java': '48e6f7272d42d65c3edaccd8f7cfbe2128630cd7cd502ed923e105063189c2cf',
+    'gg/vape/module/render/esp/ESP3D.java': '27d1da8ebdd2740b0b5ddf793a8d2cb68c2fed757d8177ba3fc5e64eff6e5b9c',
+    'gg/vape/module/render/esp/ESPOutline.java': '9dd15e348e338efcdeccb623e29fa91c0973fc830777bd42ef7091224c78582e',
+    'gg/vape/module/render/esp/ESPSkeleton.java': 'c2c74909d2e4a3d8941955e8dfe24df537b9d40b0ccb4f9b9cdee205b64a2b22',
     'gg/vape/module/render/hud/MotionBlur.java': 'ff76fa0206fbf96ba88e7c5269d82de548d32c43185617403bc3413c33ef4271',
     'gg/vape/module/render/search/SearchBlockChunkScanner.java': '30bc10d3baa17c3dc17ffee4d958f933871b35a9fa29b716b641d54e62eee505',
     'gg/vape/module/render/spawnerfinder/SpawnerNameMatcher.java': '0ae96558d2a699b5773eb4708cc5ca79549ecb3dd862e696ea3404c6ec2187c2',
@@ -237,6 +242,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/utils/render/Post117ItemIconFramebufferRenderer.java': '01b961c78dbacde083cdf7ca777ab225ea0b96f4e49af1c754f5ffd21fe14b2d',
     'gg/vape/utils/render/RenderBatchBuffer.java': '5ae6c2235446bfcc976e99cacfd03f2c76010350e1e9b8ab14033197c1c0b3e2',
     'gg/vape/utils/render/RenderUtil.java': 'bc01b189ca3b5210148a225635678a4315d1fde246addae826642d7d0b003ce5',
+    'gg/vape/utils/render/OverlayOpacity.java': 'b439402948d0668c44eab264e4efe10833d4fefda2139a6bc954fbcc8556196f',
     'gg/vape/utils/render/WorldOverlayGlState.java': '6cda41432aec210105e9046ff95a004e174936ff93b88823c7a28eac8d8995c4',
     'gg/vape/value/BindValue.java': 'f921ba964560a1e960dcc27ca99ffa7450fa61e7a5ff9f11302ac1fd552f4a20',
     'gg/vape/value/ColorValue.java': '184be31dc5789ba616a21e5f4de9c433a809e7b36ddeb8bcbf870b3414722265',
@@ -289,6 +295,7 @@ JAVA_ADDITIONS = {
     'gg/vape/utils/processors/SearchResultIndex.java',
     'gg/vape/utils/processors/SearchScanCursor.java',
     'gg/vape/utils/render/BlurCaptureGeometry.java',
+    'gg/vape/utils/render/OverlayOpacity.java',
     'gg/vape/utils/render/WorldOverlayGlState.java',
 }
 JAVA_ADDED_CLASSES = {
@@ -351,6 +358,7 @@ JAVA_ADDED_CLASSES = {
     'gg/vape/utils/processors/SearchResultIndex.class',
     'gg/vape/utils/processors/SearchScanCursor.class',
     'gg/vape/utils/render/BlurCaptureGeometry.class',
+    'gg/vape/utils/render/OverlayOpacity.class',
     'gg/vape/utils/render/WorldOverlayGlState.class',
 }
 ENHANCED_MODULE_SOURCES = {

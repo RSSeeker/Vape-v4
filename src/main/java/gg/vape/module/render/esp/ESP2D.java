@@ -20,6 +20,7 @@ import gg.vape.utils.MutableColor;
 import gg.vape.utils.render.BufferedGuiRenderPrimitives;
 import gg.vape.utils.render.GuiRenderPrimitives;
 import gg.vape.utils.render.OpenGlBackendHolder;
+import gg.vape.utils.render.OverlayOpacity;
 import gg.vape.utils.render.RenderBatchManager;
 import gg.vape.utils.render.RenderMatrix4f;
 import gg.vape.utils.render.RenderMatrixStack;
@@ -65,6 +66,8 @@ extends SubModule<ESP> {
     }
 
     private void drawPendingBounds(float displayHeight) {
+        double overlayAlpha = this.parentEsp.opacityFraction();
+        if (overlayAlpha <= 0.0) return;
         SmoothFontRenderer fontRenderer = Vape.INSTANCE.getFontManager().W(0.9, true);
         OpenGlBackendHolder.backend.pushMatrix();
         float renderScale = 1.0f;
@@ -140,10 +143,10 @@ extends SubModule<ESP> {
                 if (this.parentEsp.healthBar.getEffectiveValue().booleanValue() && effectiveHealth >= 0.0f && projectedEntityBounds.context.getMaxHealth() >= 0.0f) {
                     double healthFraction = Math.min(1.0f, effectiveHealth / projectedEntityBounds.context.getMaxHealth());
                     if (GuiRenderPrimitives.d()) {
-                        BufferedGuiRenderPrimitives.fillQuad(left - 2.0, bottom - 0.5, left - 2.0, top + 0.5, left - 4.0, top + 0.5, left - 4.0, bottom - 0.5, new Color(0.0f, 0.0f, 0.0f, 0.4f));
+                        BufferedGuiRenderPrimitives.fillQuad(left - 2.0, bottom - 0.5, left - 2.0, top + 0.5, left - 4.0, top + 0.5, left - 4.0, bottom - 0.5, this.parentEsp.scaleOpacity(new Color(0, 0, 0, 102)));
                     } else {
                         GlStateManager.enableBlend();
-                        OpenGlBackendHolder.backend.setColor(0.0, 0.0, 0.0, 0.4);
+                        OpenGlBackendHolder.backend.setColor(0.0, 0.0, 0.0, 0.4 * overlayAlpha);
                         GL11.glBegin((int)7);
                         GL11.glVertex2d((double)(left - 2.0), (double)(bottom - 0.5));
                         GL11.glVertex2d((double)(left - 2.0), (double)(top + 0.5));
@@ -176,6 +179,7 @@ extends SubModule<ESP> {
                         red = 1.0;
                         alpha = 1.0;
                     }
+                    alpha *= overlayAlpha;
                     if (GuiRenderPrimitives.d()) {
                         BufferedGuiRenderPrimitives.fillQuad(left - 2.5, healthBarTop, left - 2.5, top + 1.0, left - 3.5, top + 1.0, left - 3.5, healthBarTop, new Color((int)(red * 255.0), (int)(green * 255.0), (int)(blue * 255.0), (int)(alpha * 255.0)));
                     } else {
@@ -199,11 +203,11 @@ extends SubModule<ESP> {
                     }
                     textWidth = fontRenderer.N(displayName);
                     if (this.parentEsp.showNameBackground.getEffectiveValue().booleanValue()) {
-                        Color backgroundColor = priorityTarget ? projectedEntityBounds.color : new Color(0, 0, 0, 95);
+                        Color backgroundColor = priorityTarget ? projectedEntityBounds.color : this.parentEsp.scaleOpacity(new Color(0, 0, 0, 95));
                         GlStateManager.disableTexture2D();
                         boolean entityHighlighted = entityLivingBase.P();
                         double borderWidth = entityHighlighted ? 1.5 : 0.5;
-                        Color borderColor = entityHighlighted ? new Color(255, 0, 0, 200) : new Color(0, 0, 0, 102);
+                        Color borderColor = this.parentEsp.scaleOpacity(entityHighlighted ? new Color(255, 0, 0, 200) : new Color(0, 0, 0, 102));
                         float backgroundLeft = (float)(right + (left - right) / 2.0 - textWidth / 2.0 - 1.5);
                         float backgroundTop = (float)(top - 10.0);
                         float backgroundRight = (float)(right + (left - right) / 2.0 + textWidth / 2.0 + 1.5);
@@ -215,7 +219,12 @@ extends SubModule<ESP> {
                         }
                         GlStateManager.enableTexture2D();
                     }
-                    fontRenderer.g(displayName, right + (left - right) / 2.0 - textWidth / 2.0, top - 8.0, priorityTarget ? -1 : projectedEntityBounds.color.getRGB());
+                    int nameColor = priorityTarget
+                            ? OverlayOpacity.textColor(Color.WHITE, this.parentEsp.opacityPercent())
+                            : OverlayOpacity.textColor(projectedEntityBounds.color, 100.0);
+                    if (nameColor != 0) {
+                        fontRenderer.g(displayName, right + (left - right) / 2.0 - textWidth / 2.0, top - 8.0, nameColor);
+                    }
                 }
             }
             OpenGlBackendHolder.backend.setColor(1.0f, 1.0f, 1.0f, 1.0f);

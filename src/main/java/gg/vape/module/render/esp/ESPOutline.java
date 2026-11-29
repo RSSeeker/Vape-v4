@@ -31,6 +31,7 @@ import gg.vape.wrapper.impl.WorldClient;
 import java.util.ArrayList;
 import java.util.List;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
 
 public class ESPOutline
 extends SubModule<ESP> {
@@ -105,12 +106,13 @@ extends SubModule<ESP> {
         if (OffscreenRenderContext.isRenderingOffscreen()) {
             return;
         }
-        if (this.parentEsp.resolveEntityColor(event.getThePlayer(), event.getEntity()) == null) {
+        MutableColor color = this.parentEsp.resolveEntityColor(event.getThePlayer(), event.getEntity());
+        if (color == null) {
             return;
         }
         if (this.renderingOutline && ForgeVersion.MC_1_7_10.L()) {
             RenderUtils.g();
-            RenderUtils.w(this.parentEsp.playerColor.getMutableColor());
+            RenderUtils.w(color);
             RenderUtils.f();
             return;
         }
@@ -156,6 +158,8 @@ extends SubModule<ESP> {
         RenderUtils.g();
         boolean depthEnabled = GL11.glIsEnabled((int)2929);
         boolean blendEnabled = GL11.glIsEnabled((int)3042);
+        int blendSrcRgb = GL11.glGetInteger(32969), blendDstRgb = GL11.glGetInteger(32968);
+        int blendSrcAlpha = GL11.glGetInteger(32971), blendDstAlpha = GL11.glGetInteger(32970);
         boolean textureEnabled = GL11.glIsEnabled((int)3553);
         boolean lightingEnabled = GL11.glIsEnabled((int)2896);
         boolean lineSmoothingEnabled = GL11.glIsEnabled((int)2848);
@@ -195,7 +199,11 @@ extends SubModule<ESP> {
             GL11.glPushMatrix();
             GL11.glLineWidth((float)3.0f);
             OpenGlBackendHolder.backend.enableCapability(2848);
-            GlStateManager.enableAlpha();
+            // These calls are recorded inside the display list. Raw GL avoids
+            // cached state suppressing the blend/alpha changes on later passes.
+            GL11.glEnable(3042);
+            GL11.glBlendFunc(770, 771);
+            GL11.glDisable(3008);
             GlStateManager.disableTexture2D();
             GlStateManager.disableLighting();
             event.getEntityRenderer().B(0.0);
@@ -253,6 +261,11 @@ extends SubModule<ESP> {
             OpenGlBackendHolder.backend.disableCapability(2848);
         }
         GlStateManager.r(3008, alphaTestEnabled);
+        GlStateManager.tryBlendFuncSeparate(blendSrcRgb, blendDstRgb, blendSrcAlpha, blendDstAlpha);
+        GL14.glBlendFuncSeparate(blendSrcRgb, blendDstRgb, blendSrcAlpha, blendDstAlpha);
+        // Restore raw capabilities as the display list bypassed the game cache.
+        if (blendEnabled) GL11.glEnable(3042); else GL11.glDisable(3042);
+        if (alphaTestEnabled) GL11.glEnable(3008); else GL11.glDisable(3008);
         event.getEntityRenderer().O(1.0);
         GL11.glPopMatrix();
         RenderUtils.f();

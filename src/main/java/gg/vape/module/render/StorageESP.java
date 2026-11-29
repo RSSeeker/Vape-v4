@@ -10,6 +10,7 @@ import gg.vape.utils.RotationUtil;
 import gg.vape.utils.datas.HSBAData;
 import gg.vape.utils.datas.HSBData;
 import gg.vape.utils.render.OpenGlBackendHolder;
+import gg.vape.utils.render.OverlayOpacity;
 import gg.vape.utils.render.RenderUtil;
 import gg.vape.utils.render.RenderUtils;
 import gg.vape.utils.render.WorldOverlayGlState;
@@ -38,7 +39,7 @@ public class StorageESP extends Mod {
     private final BooleanValue renderBarrel, outlineOpen, showCoordinates;
     private final ColorValue chestColor, trappedChestColor, enderChestColor, hopperColor;
     private final ColorValue furnaceColor, dispenserColor, dropperColor, shulkerColor, barrelColor;
-    private final NumberValue range, clusterMinimum, clusterRadius;
+    private final NumberValue range, clusterMinimum, clusterRadius, opacity;
     private boolean blockTypesResolved;
     private long nextBlockResolveAt;
     private Object blockRegistryWorld;
@@ -49,6 +50,8 @@ public class StorageESP extends Mod {
         super("StorageESP", (int)MODULE_ID, Category.RENDER);
         this.outlineOpen = BooleanValue.create(this, "Outline open", true, "Outlines open chests by contrasting color");
         this.showCoordinates = BooleanValue.create(this, "Show coordinates", false, "Show the block coordinates of visible storage");
+        this.opacity = NumberValue.create(this, "Opacity", "#", "%", 0.0, 100.0, 100.0, 1.0,
+                "Scales the opacity of storage boxes and coordinate labels");
         this.range = NumberValue.create(this, "Range", "#", "", 1.0, 512.0, 1024.0, 1.0,
                 "Maximum distance to loaded storage");
         this.clusterMinimum = NumberValue.create(this, "Cluster minimum", "#", "", 1.0, 1.0, 64.0, 1.0,
@@ -83,7 +86,7 @@ public class StorageESP extends Mod {
         this.renderDropper.addDependentValues(this.dropperColor);
         this.renderShulker.addDependentValues(this.shulkerColor);
         this.renderBarrel.addDependentValues(this.barrelColor);
-        this.addValue(this.outlineOpen, this.showCoordinates, this.range, this.clusterMinimum, this.clusterRadius,
+        this.addValue(this.outlineOpen, this.showCoordinates, this.opacity, this.range, this.clusterMinimum, this.clusterRadius,
                 this.renderChests, this.chestColor, this.renderTrappedChests, this.trappedChestColor,
                 this.renderEnderchests, this.enderChestColor, this.renderHopper, this.hopperColor,
                 this.renderFurnace, this.furnaceColor, this.renderDispenser, this.dispenserColor,
@@ -220,26 +223,30 @@ public class StorageESP extends Mod {
         return StorageClusterFilter.filter(targets, radius, minimum);
     }
 
-    private HSBData renderData(Target target) {
+    private HSBData renderData(Target target, double opacityPercent) {
+        Color color = OverlayOpacity.scale(target.color, opacityPercent);
         if (this.outlineOpen.getEffectiveValue()) {
             try {
                 if (target.tile instanceof TileEntityOpenedChest) {
-                    return new HSBAData(target.x, target.y, target.z, -1, target.color,
+                    return new HSBAData(target.x, target.y, target.z, -1, color,
                             ((TileEntityOpenedChest)target.tile).Y());
                 }
                 if (target.tile instanceof TileEntityChest) {
-                    return new HSBAData(target.x, target.y, target.z, -1, target.color,
+                    return new HSBAData(target.x, target.y, target.z, -1, color,
                             ((TileEntityChest)target.tile).getLidOpenness());
                 }
             } catch (Exception ignored) {
                 // The box is still useful if a version cannot expose lid state.
             }
         }
-        return new HSBData(target.x, target.y, target.z, -1, target.color);
+        return new HSBData(target.x, target.y, target.z, -1, color);
     }
 
     @EventHandler
     public void onRender3D(EventRender3D event) {
+        double opacityPercent = this.opacity.getValue();
+        // A zero-alpha text color is treated as opaque by some font renderers.
+        if (OverlayOpacity.fraction(opacityPercent) <= 0.0) return;
         WorldClient world = event.getWorld();
         EntityPlayerSP player = event.getThePlayer();
         if (world == null || world.isNull() || player == null || player.isNull()) return;
@@ -270,9 +277,11 @@ public class StorageESP extends Mod {
             double renderY = RenderManager.getInterpolatedRenderPosY();
             double renderZ = RenderManager.getInterpolatedRenderPosZ();
             for (Target target : targets) {
-                RenderUtil.L(renderX, renderY, renderZ, this.renderData(target));
+                RenderUtil.L(renderX, renderY, renderZ, this.renderData(target, opacityPercent));
             }
-            if (this.showCoordinates.getEffectiveValue()) {
+            int labelColor = OverlayOpacity.textColor(Color.WHITE, opacityPercent);
+            if (this.showCoordinates.getEffectiveValue() && labelColor != 0) {
+                Color labelBackground = OverlayOpacity.scale(LABEL_BACKGROUND, opacityPercent);
                 MatrixStack matrix = ForgeVersion.MC_1_16_5.d() ? MatrixStack.A() : null;
                 for (Target target : targets) {
                     OpenGlBackendHolder.backend.enableCapability(3042);
@@ -282,7 +291,7 @@ public class StorageESP extends Mod {
                     labelAttempted = true;
                     RenderUtil.U(text, target.x - renderX + 0.5, target.y - renderY - 1.0,
                             target.z - renderZ + 0.5, 1.0, RotationUtil.p(player, target.x, target.y, target.z),
-                            -1, LABEL_BACKGROUND, 1.4, matrix);
+                            labelColor, labelBackground, 1.4, matrix);
                 }
             }
         } finally {
