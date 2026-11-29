@@ -85,7 +85,10 @@ extends Wrapper {
 
     public GlStateManager$BlendState E() {
         Object object = World.vapeInstance.getMappings().Cy.j(this.I);
-        if (MappedClasses.I.equals(object.getClass())) {
+        // Mod loaders may subclass the client chunk cache; an exact class
+        // check discarded its loaded block entities. The mapping may also be
+        // absent while a world is changing.
+        if (object != null && MappedClasses.I != null && MappedClasses.I.isInstance(object)) {
             return new GlStateManager$BlendState(object);
         }
         return null;
@@ -254,19 +257,10 @@ extends Wrapper {
 
     public List R$src$Ljava_util_List_$1ycbpra() {
         if (ForgeVersion.MC_1_17.d()) {
-            ArrayList arrayList = new ArrayList();
-            ArrayList<Chunk> arrayList2 = new ArrayList<Chunk>();
-            AtomicReferenceArray atomicReferenceArray = this.E().X().getChunks();
-            int n = 0;
-            while (n < atomicReferenceArray.length()) {
-                Object chunkHandle;
-                if ((chunkHandle = atomicReferenceArray.get(n++)) == null) continue;
-                arrayList2.add(new Chunk(chunkHandle));
-            }
-            for (Chunk chunk : arrayList2) {
-                arrayList.addAll(chunk.l().values());
-            }
-            return arrayList;
+            GlStateManager$BlendState cache = this.E();
+            if (cache == null) return new ArrayList();
+            AtomicReferenceArray chunks = cache.X().getChunks();
+            return LoadedBlockEntitySnapshot.collect(chunks, handle -> new Chunk(handle).l());
         }
         return World.vapeInstance.getMappings().Cy.j$src$Ljava_util_List_$jm6ihn(this.I);
     }

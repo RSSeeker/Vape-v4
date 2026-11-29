@@ -65,7 +65,11 @@ public class SpawnerFinder extends Mod {
                 if (distance > maxDistance) continue;
                 String name;
                 try {
-                    name = tile.getSpawnerBaseLogic().getEntityName();
+                    // Modern display-entity lookup needs both level and block
+                    // position. Legacy 1.7 tiles do not expose getBlockPos.
+                    name = ForgeVersion.MC_1_20_6.d()
+                            ? tile.getSpawnerBaseLogic().getEntityName(tile.getBlockPos())
+                            : tile.getSpawnerBaseLogic().getEntityName();
                 } catch (Exception ignored) {
                     name = "";
                 }

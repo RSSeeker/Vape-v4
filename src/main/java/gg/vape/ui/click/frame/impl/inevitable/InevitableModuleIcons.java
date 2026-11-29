@@ -54,7 +54,7 @@ public final class InevitableModuleIcons {
         assign("clock_00", "BackTrack", "FakeLag", "Timer", "Anti-AFK");
         assign("ender_eye", "ESP", "Chams", "TargetFilter", "HitBoxes", "ItemESP");
         assign("spyglass", "Freecam", "PropHunt");
-        assign("compass_00", "Indicators", "Search");
+        assign("compass_00", "Indicators", "Search", "BaseFinder");
         assign("diamond_ore", "Xray");
         assign("barrel_side", "ChestSteal", "StorageESP");
         assign("spawner", "SpawnerFinder");

@@ -72,6 +72,12 @@ APPROVED_SOURCES = {
 # Reviewed behavioral improvements, module branding edits, and additions.
 # Complete content hashes remain mandatory.
 APPROVED_ENHANCEMENTS = {
+    'gg/vape/mapping/mappings/MMobSpawnerBaseLogic.java': 'c16a81086d68bb00db5f9103a34bb170e38154ab81a7120e95a7b6ad9cb41650',
+    'gg/vape/wrapper/impl/MobSpawnerBaseLogic.java': 'd65d9da0eded4cfb738c5572dfe72562c81cf8009d4217cca4c5b5a5246b6e1f',
+    'gg/vape/wrapper/impl/World.java': '971f151b22e1f26b69c328bc27ccfd3f961e19dade17b17d1af80692cead9727',
+    'gg/vape/module/render/BaseFinder.java': '2515a45396fce057d324d6d01a223bff883f7e3b1f3ac91665b742d9e4a5901d',
+    'gg/vape/module/render/basefinder/BaseEvidenceScorer.java': 'bf53fc049ce053f137acee7fa0136cdf47cef2b640e679afa2a801d0546b02f5',
+    'gg/vape/wrapper/impl/LoadedBlockEntitySnapshot.java': 'b36a1594084b24462d88889fcc67a3f2a110c06824911d2ec4d46c8c06eb1cc9',
     'gg/vape/api/PublicProfilePartialJsonPayloadBuilder.java': 'a3857df41f87f6e2e82bc87563a44375fb897b65c8d6b42455d9ddcc8438a2ea',
     'gg/vape/brand/InevitableBrand.java': '874d0d95b51970ba647609192bf4db7c84ed177974717555e4970919cce8fe44',
     'gg/vape/brand/InevitablePaths.java': '23f2abc77ff81fd11c72a592a874c32151457451daf0a9cc3f1a0bbc38d9434b',
@@ -85,7 +91,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/input/BindCaptureTask.java': 'fd3a313158d0f57ab9242d27c934747399171e87cb03e4ad7272f3b920c05448',
     'gg/vape/input/BindCaptureThread.java': '4b051bad018cb68f2e479c5d8260d1eef3039c7d00e2429f4c593b5e9dd852ee',
     'gg/vape/manager/ExtensionManager.java': '5857e34e02e964c81b9b7bb73a12a98dedeacf4613c50fdeb42b53edef06b5e2',
-    'gg/vape/manager/ModManager.java': '3ee9e2b4f190d716973f1cefa2c928f70cd61f6f1ab324a5cb4891b805078081',
+    'gg/vape/manager/ModManager.java': '994aadb232235247eadcfcb993777ce77a7522b04de3ee64d5390397626c94e9',
     'gg/vape/manager/client/ProfilesManager.java': '4b1d980621694014b1a30bd9771327d93a16177d6b0e7d74bf04831e0ca90f27',
     'gg/vape/module/Macro.java': '0250ef85437afe789fa38d81b3ac8c065ee2ba793ddb3d271ad3f4e0966f2a72',
     'gg/vape/module/Mod.java': '79a368b271d15f5f69ad73314e34643ef7cf1e61d610aa19bc20703cba67cd71',
@@ -109,7 +115,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/module/none/ClientSettingsBooleanValue.java': '2fd453fd444d15129e6136db3e17fcb4f18efc6738d0a77684f71be6c6be52d5',
     'gg/vape/module/none/TextGuiSettings.java': '8c33785f12c438de2ac8d8da7a17450172b8ea0b8706d304e2f36c54e0d4b50a',
     'gg/vape/module/render/Search.java': '05378e2f59303c2bb7407bc7a436b31e3f64fc05dfc800f868cb317508769df5',
-    'gg/vape/module/render/SpawnerFinder.java': '073f19b1c83e9cd5afe1e1340279cbc6eb098a5d3c190540c9348138084c4dd0',
+    'gg/vape/module/render/SpawnerFinder.java': '4c474af1ee0ec9d2831532a61d1cfaeadc50ede78dde44b19fa692b5773bb99f',
     'gg/vape/module/render/StorageESP.java': '2ca853d26f932c541969262e2dc648d2972de19e5b80a93d719d2b9cea5133e5',
     'gg/vape/module/render/hud/MotionBlur.java': 'ff76fa0206fbf96ba88e7c5269d82de548d32c43185617403bc3413c33ef4271',
     'gg/vape/module/render/search/SearchBlockChunkScanner.java': '30bc10d3baa17c3dc17ffee4d958f933871b35a9fa29b716b641d54e62eee505',
@@ -180,7 +186,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/ui/click/frame/impl/inevitable/InevitableModuleFrame.java': 'ad2d8bbd631406a9f2e5992fa8362686d3a0d9e13468b55d8f1d0fea7ba9f644',
     'gg/vape/ui/click/frame/impl/inevitable/InevitableModuleHeader.java': 'a2c789354d3e913c308e8db4da3c157813f0d2ad2466c26222af0c9d6af54aa7',
     'gg/vape/ui/click/frame/impl/inevitable/InevitableModuleIconRenderer.java': '8eda4476543862be4f52d845f26a2a5721a2c7762ea0588b61e1d189f3cbd27a',
-    'gg/vape/ui/click/frame/impl/inevitable/InevitableModuleIcons.java': '4167ef1968c545f0ec4786185a4c3caf2a91851f211cb52a1e09e45a5b9e3b6b',
+    'gg/vape/ui/click/frame/impl/inevitable/InevitableModuleIcons.java': '5cf479c72a36906a962d3e140af401ee52da11282fa00ee4efe5373dff8f8ec7',
     'gg/vape/ui/click/frame/impl/inevitable/InevitablePanelFrame.java': 'f2c4d05384e0a89ebc8c7fa46e48140fe3b41ca20326df8b7735386149668788',
     'gg/vape/ui/click/frame/impl/inevitable/InevitablePanelHeader.java': 'cbf9ba1ce712ba2cd3fc7aac5f56ecc55347013c335e8146420ec4ecbdd0c45b',
     'gg/vape/ui/click/frame/impl/inevitable/InevitablePanelStyle.java': 'afc49148bf8fb5e609278938ecba250365950a24651390245ede14165a7460b1',
@@ -248,6 +254,9 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/value/ValueSnapshot.java': '3c9214fbfdcb64a7db21c7f6c9a5d75000af4c6d97edd50ddd1342e965a58bb8',
 }
 JAVA_ADDITIONS = {
+    'gg/vape/module/render/BaseFinder.java',
+    'gg/vape/module/render/basefinder/BaseEvidenceScorer.java',
+    'gg/vape/wrapper/impl/LoadedBlockEntitySnapshot.java',
     'gg/vape/module/combat/aimassist/SimpleAimMath.java',
     'gg/vape/brand/InevitableBrand.java',
     'gg/vape/brand/InevitablePaths.java',
@@ -280,6 +289,15 @@ JAVA_ADDITIONS = {
     'gg/vape/utils/render/WorldOverlayGlState.java',
 }
 JAVA_ADDED_CLASSES = {
+    'gg/vape/module/render/BaseFinder.class',
+    'gg/vape/module/render/basefinder/BaseEvidenceScorer$1.class',
+    'gg/vape/module/render/basefinder/BaseEvidenceScorer$Bucket.class',
+    'gg/vape/module/render/basefinder/BaseEvidenceScorer$Cell.class',
+    'gg/vape/module/render/basefinder/BaseEvidenceScorer$Evidence.class',
+    'gg/vape/module/render/basefinder/BaseEvidenceScorer$Kind.class',
+    'gg/vape/module/render/basefinder/BaseEvidenceScorer$Potential.class',
+    'gg/vape/module/render/basefinder/BaseEvidenceScorer.class',
+    'gg/vape/wrapper/impl/LoadedBlockEntitySnapshot.class',
     'gg/vape/module/combat/aimassist/SimpleAimMath.class',
     'gg/vape/brand/InevitableBrand.class',
     'gg/vape/brand/InevitablePaths.class',

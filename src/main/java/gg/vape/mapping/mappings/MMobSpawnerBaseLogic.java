@@ -12,8 +12,13 @@ extends Mapping {
     private MappingMethod cachedDisplayEntityMethod;
 
     public Object getCachedEntity(Object spawnerLogic, Object world) {
+        return this.getCachedEntity(spawnerLogic, world, null);
+    }
+
+    /** Modern spawner logic requires the actual block position as well as its level. */
+    public Object getCachedEntity(Object spawnerLogic, Object world, Object blockPos) {
         if (ForgeVersion.MC_1_20_6.d()) {
-            return this.cachedDisplayEntityMethod.invokeObject(spawnerLogic, world, null);
+            return this.cachedDisplayEntityMethod.invokeObject(spawnerLogic, world, blockPos);
         }
         if (ForgeVersion.MC_1_17.d()) {
             return this.cachedDisplayEntityMethod.invokeObject(spawnerLogic, world);

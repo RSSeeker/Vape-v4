@@ -73,6 +73,12 @@ These controls are implemented and covered by headless tests, but have not yet b
 
 ## Features
 
+**BaseFinder and Simple AimAssist**
+
+- BaseFinder ranks clusters of storage, spawners and utility block entities in **already loaded client chunks**. Its “Potential” score is a heuristic, not a percentage or proof of a base. One-spawner/two-chest dungeons are discounted; category counts are capped and a `+` denotes the cap. Range, 3D grouping radius, minimum score, label limit, boxes, coordinates and distance are adjustable. Unloaded chunks and server-hidden block entities cannot be found.
+- Simple AimAssist uses time-scaled, sensitivity-quantized movement toward the target hitbox, with optional vertical aim and the existing mouse-down and target filters. Both features have headless tests but have not been validated in live Minecraft or on Donut SMP.
+- The new BaseFinder is registered for 1.21.11 and later supported mappings. Minecraft **26.3 is not supported**: its SDL3 input and changed render APIs require a separate port. Snapshots are outside the requested support scope.
+
 **GUI loader**
 
 - Integrated VapeLoader GUI (GDI+ self-drawn, English by default): process selection / injection progress / load complete

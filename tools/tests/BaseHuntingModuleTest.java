@@ -1,5 +1,12 @@
 import gg.vape.event.impl.EventRender3D;
 import gg.vape.module.render.SpawnerFinder;
+import gg.vape.module.render.BaseFinder;
+import gg.vape.module.render.basefinder.BaseEvidenceScorer;
+import gg.vape.module.render.basefinder.BaseEvidenceScorer.Evidence;
+import gg.vape.module.render.basefinder.BaseEvidenceScorer.Kind;
+import gg.vape.module.render.basefinder.BaseEvidenceScorer.Potential;
+import gg.vape.wrapper.impl.LoadedBlockEntitySnapshot;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import gg.vape.module.render.StorageESP;
 import gg.vape.module.render.spawnerfinder.SpawnerNameMatcher;
 import gg.vape.module.render.storage.StorageClusterFilter;
@@ -278,11 +285,110 @@ public final class BaseHuntingModuleTest {
                 "unavailable translations do not crash or invent matches");
         check(!SpawnerNameMatcher.matches("", true, Collections.<String>emptyList(), key -> key), "unknown name is separate from whitelist matching");
     }
+    private static void testEvidenceScoring() {
+        check(BaseEvidenceScorer.score(2,1,0)==5, "typical dungeon is down-ranked rather than called a base");
+        check(BaseEvidenceScorer.score(4,0,0)==8, "storage-dense clusters meet default score");
+        check(BaseEvidenceScorer.score(0,2,0)==8, "multiple nearby spawners meet default score");
+        check(BaseEvidenceScorer.score(100,100,100)==41, "counts are capped");
+        List<Evidence> border=Arrays.asList(new Evidence(-2,64,0,Kind.STORAGE), new Evidence(-1,64,0,Kind.STORAGE),
+                new Evidence(0,64,0,Kind.STORAGE), new Evidence(1,64,0,Kind.STORAGE));
+        List<Potential> result=BaseEvidenceScorer.rank(border,8,8,12);
+        check(result.size()==1 && result.get(0).score==8 && result.get(0).storage==4,
+                "storage across negative/positive chunk borders creates one candidate");
+        List<Evidence> duplicate=Arrays.asList(new Evidence(0,0,0,Kind.STORAGE), new Evidence(0,0,0,Kind.STORAGE),
+                new Evidence(0,0,0,Kind.STORAGE), new Evidence(0,0,0,Kind.SPAWNER));
+        check(BaseEvidenceScorer.rank(duplicate,16,8,10).isEmpty(), "duplicate handles never inflate score");
+        List<Evidence> vertical=Arrays.asList(new Evidence(0,0,0,Kind.STORAGE),new Evidence(1,40,0,Kind.STORAGE),
+                new Evidence(2,80,0,Kind.STORAGE),new Evidence(3,120,0,Kind.STORAGE));
+        check(BaseEvidenceScorer.rank(vertical,16,8,10).isEmpty(), "unrelated vertical layers are not grouped");
+        List<Evidence> extremes=Arrays.asList(new Evidence(Integer.MIN_VALUE,0,0,Kind.STORAGE),
+                new Evidence(Integer.MAX_VALUE,0,0,Kind.STORAGE));
+        check(BaseEvidenceScorer.rank(extremes,1,4,10).isEmpty(), "extreme coordinates do not overflow into a cluster");
+        Random random=new Random(807);
+        for(int iteration=0;iteration<100;++iteration) {
+            List<Evidence> points=new ArrayList<Evidence>(); Set<String> positions=new HashSet<String>();
+            for(int i=0;i<70;++i) {
+                int x=random.nextInt(61)-30,y=random.nextInt(35)-17,z=random.nextInt(61)-30;
+                if(positions.add(x+","+y+","+z)) points.add(new Evidence(x,y,z,Kind.values()[random.nextInt(3)]));
+            }
+            int radius=1+random.nextInt(20), best=0;
+            for(Evidence anchor:points) {
+                if(anchor.kind==Kind.UTILITY)continue;
+                int st=0,sp=0,ut=0;
+                for(Evidence other:points) {
+                    long dx=(long)anchor.x-other.x,dy=(long)anchor.y-other.y,dz=(long)anchor.z-other.z;
+                    if(dx*dx+dy*dy+dz*dz>(long)radius*radius)continue;
+                    if(other.kind==Kind.STORAGE)st++; else if(other.kind==Kind.SPAWNER)sp++; else ut++;
+                }
+                best=Math.max(best,BaseEvidenceScorer.score(st,sp,ut));
+            }
+            result=BaseEvidenceScorer.rank(points,radius,1,7);
+            check(result.size()<=7 && (result.isEmpty()?best==0:result.get(0).score==best),
+                    "spatial scoring matches brute-force top score and label cap");
+        }
+    }
+    private static void testLoadedSnapshots() {
+        AtomicReferenceArray<Object> chunks=new AtomicReferenceArray<Object>(4);
+        Map<String,String> a=new LinkedHashMap<String,String>(); a.put("a","chest");
+        Map<String,String> b=new LinkedHashMap<String,String>(); b.put("b","spawner");
+        chunks.set(0,a); chunks.set(1,"unloading"); chunks.set(3,b);
+        List<Object> snapshot=LoadedBlockEntitySnapshot.collect(chunks,chunk -> {
+            if(chunk instanceof String)throw new IllegalStateException("unloading");
+            return (Map<?,?>)chunk;
+        });
+        check(snapshot.equals(Arrays.asList("chest","spawner")),"bad chunk does not hide other loaded chunks");
+        a.clear(); chunks.set(3,null);
+        check(snapshot.size()==2,"snapshot does not retain live map views");
+        check(LoadedBlockEntitySnapshot.collect(null,chunk -> null).isEmpty(),"absent chunk storage has no evidence");
+    }
+    private static void expire(BaseFinder finder) throws Exception {
+        Field timestamp=BaseFinder.class.getDeclaredField("scannedAt"); timestamp.setAccessible(true); timestamp.setLong(finder,0L);
+    }
+    private static void testBaseFinder(EventRender3D event) throws Exception {
+        ForgeVersion.version=110; Minecraft.world=new WorldClient(); Minecraft.player=new EntityPlayerSP();
+        Minecraft.player.y=64;
+        WorldClient world=Minecraft.world;
+        TileObjects.Chest one=new TileObjects.Chest(-1,64,0), two=new TileObjects.Chest(0,64,0), three=new TileObjects.Chest(1,64,0);
+        TileObjects.Spawner spawner=new TileObjects.Spawner(2,64,0,"Zombie");
+        TileObjects.Hopper hopper=new TileObjects.Hopper(3,64,0);
+        TileObjects.Chest stale=new TileObjects.Chest(4,64,0);
+        Collections.addAll(world.tiles,one,two,three,spawner,hopper,stale,one);
+        world.put(-1,64,0,"chest"); world.put(0,64,0,"chest"); world.put(1,64,0,"chest");
+        world.put(2,64,0,"spawner"); world.put(3,64,0,"hopper"); world.put(4,64,0,"stone");
+        BaseFinder finder=new BaseFinder(); finder.onEnable();
+        resetState(); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.size()==1 && RenderUtil.boxes.size()==1,"finder renders one marker for dense cross-chunk cluster");
+        check(RenderUtil.labels.get(0).contains("Potential 12 [S3 P1 U1]") && RenderUtil.labels.get(0).contains("-1, 64, 0"),
+                "label shows ranking, evidence counts and observed coordinates without claiming a confirmed base");
+        checkState("base finder");
+        world.unloaded.add("-1,0"); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.isEmpty(),"cached marker hides when anchor chunk unloads");
+        world.unloaded.clear(); number(finder,"minimumScore",13); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.isEmpty(),"score changes invalidate cached results immediately");
+        number(finder,"minimumScore",8);
+        flag(finder,"showBoxes",false); flag(finder,"showCoordinates",false); flag(finder,"showDistance",false);
+        RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.size()==1 && RenderUtil.boxes.isEmpty() && !RenderUtil.labels.get(0).contains("64"),
+                "presentation settings apply immediately");
+        setDivergentBufferedState(); RenderUtil.reset(); finder.onRender3D(event);
+        checkDivergentBufferedState("base finder label");
+        RenderUtil.reset(); RenderUtil.failLabel=true;
+        try {finder.onRender3D(event);throw new AssertionError("expected label exception");}
+        catch(IllegalStateException expected){checkDivergentBufferedState("base finder label failure");}
+        resetState(); RenderUtil.reset(); RenderUtil.failCamera=true;
+        try {finder.onRender3D(event);throw new AssertionError("expected camera exception");}
+        catch(IllegalStateException expected){checkState("base finder camera failure");}
+        world.tiles.remove(two); world.tiles.remove(three); expire(finder); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.isEmpty(),"removed evidence disappears on bounded refresh");
+        Minecraft.world=new WorldClient(); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.isEmpty(),"world change discards previously cached results");
+        finder.onDisable();
+    }
     public static void main(String[] args) throws Exception {
-        for (String name : Arrays.asList("chest","trapped_chest","barrel","blast_furnace","smoker")) Block.registry.put(name,new Object());
-        testClusters();
+        for (String name : Arrays.asList("chest","trapped_chest","barrel","blast_furnace","smoker","spawner","hopper","stone")) Block.registry.put(name,new Object());
+        testClusters(); testEvidenceScoring(); testLoadedSnapshots();
         EventRender3D event=new EventRender3D();
-        testStorage(event); testSpawners(event);
+        testStorage(event); testSpawners(event); testBaseFinder(event);
         System.out.println("Base hunting modules: " + checks + " headless integration assertions passed");
     }
 }
