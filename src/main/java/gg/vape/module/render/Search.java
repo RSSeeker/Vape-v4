@@ -152,8 +152,8 @@ extends Mod {
         return null;
     }
 
+    // Keep the saved name and block list for existing Search profiles.
     public Search() {
-        // Keep the saved name and block list for existing Search profiles.
         super("Search", (int)MODULE_HASH, Category.RENDER, "Block ESP: highlights selected blocks in loaded chunks\nAdd blocks in the module settings");
         this.renderStyle = ModeValue.create(this, "Style", this.outlineStyle, this.outlineStyle, this.filledStyle, this.bothStyle);
         this.opacity = NumberValue.create(this, "Opacity", "#", "%", 0.0, 100.0, 100.0, 1.0,

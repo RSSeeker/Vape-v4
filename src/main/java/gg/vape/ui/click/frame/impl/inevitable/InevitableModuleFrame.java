@@ -21,6 +21,9 @@ public final class InevitableModuleFrame extends ModuleCategoryFrame {
     private final InevitableCategory group;
     private String filter = "";
     private boolean favoritesOnly;
+    // While a filter is active, temporarily open collapsed panels. A manual
+    // header click updates this restore state instead of being discarded.
+    private Boolean collapseAfterFilter;
 
     public InevitableModuleFrame(InevitableCategory group) {
         super(representative(group), false);
@@ -109,7 +112,21 @@ public final class InevitableModuleFrame extends ModuleCategoryFrame {
     public void setFilter(String query, boolean favoritesOnly) {
         this.filter = query == null ? "" : query;
         this.favoritesOnly = favoritesOnly;
+        boolean filtering = !this.filter.trim().isEmpty() || favoritesOnly;
+        if (filtering && this.collapseAfterFilter == null) {
+            this.collapseAfterFilter = Boolean.valueOf(this.q());
+            if (this.q()) super.w();
+        } else if (!filtering && this.collapseAfterFilter != null) {
+            boolean restoreCollapsed = this.collapseAfterFilter.booleanValue();
+            this.collapseAfterFilter = null;
+            if (this.q() != restoreCollapsed) super.w();
+        }
         this.refreshFilteredRows();
+    }
+
+    @Override public void w() {
+        super.w();
+        if (this.collapseAfterFilter != null) this.collapseAfterFilter = Boolean.valueOf(this.q());
     }
 
     /** Collapse hidden rows so their nested editors and captures cannot remain active. */

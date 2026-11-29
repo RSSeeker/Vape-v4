@@ -1128,9 +1128,12 @@ extends Mod {
         this.closeInevitableTool();
         InevitableSearchFrame search = ClientSettings.getFrame(InevitableSearchFrame.class);
         if (search == null) return;
-        this.inevitableFavoritesOnly = false;
-        this.setInevitableQuery("");
-        search.reset();
+        if (this.inevitableFavoritesOnly) {
+            this.inevitableFavoritesOnly = false;
+            this.refreshInevitableFilter();
+        }
+        // Repeated Ctrl-F refocuses the existing query. Closing the search
+        // explicitly is what clears it.
         double scale = Vape.INSTANCE.getClientSettings().getGuiScaleFactor();
         double width = scale > 0.0 ? Minecraft.J() / (2.0 * scale) : 110.0;
         search.M(Math.max(0.0, width - 122.0), 5.0);

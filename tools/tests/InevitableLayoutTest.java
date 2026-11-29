@@ -82,6 +82,9 @@ public final class InevitableLayoutTest {
         check(!InevitableSearch.matches("combat reach", "Safe Walk", "World MOVEMENT"), "all search terms required");
         check(InevitableSearch.displayName("Search", "Render").equals("Block ESP"), "block scanner has an explicit display name");
         check(InevitableSearch.matches("block esp", "Search", "Render VISUAL"), "block ESP finds the existing Search module");
+        check(InevitableSearch.matches("blockesp", "Search", "Render VISUAL"), "spaces can be omitted in a module name");
+        check(InevitableSearch.matches("BLOCK-ESP", "Search", "Render VISUAL"), "punctuation and case do not prevent a match");
+        check(!InevitableSearch.matches("???", "Search", "Render VISUAL"), "punctuation-only query does not match everything");
         check(InevitableSearch.matches("search", "Search", "Render VISUAL"), "old Search name remains searchable");
         check(InevitableSearch.displayName("Search", "Extension").equals("Search"), "unrelated script identity is not relabeled");
 

@@ -20,7 +20,21 @@ public final class InevitableSearch {
         if (needle.isEmpty()) return true;
         String haystack = ((name == null ? "" : name) + " " + displayName(name, category) + " "
                 + (category == null ? "" : category)).toLowerCase(Locale.ROOT);
-        for (String word : needle.split("\\s+")) if (!haystack.contains(word)) return false;
+        String compactHaystack = compact(haystack);
+        for (String word : needle.split("\\s+")) {
+            String compactWord = compact(word);
+            if (!haystack.contains(word) && (compactWord.isEmpty() || !compactHaystack.contains(compactWord))) return false;
+        }
         return true;
+    }
+
+    private static String compact(String text) {
+        StringBuilder result = new StringBuilder(text.length());
+        for (int offset = 0; offset < text.length();) {
+            int codePoint = text.codePointAt(offset);
+            if (Character.isLetterOrDigit(codePoint)) result.appendCodePoint(codePoint);
+            offset += Character.charCount(codePoint);
+        }
+        return result.toString();
     }
 }

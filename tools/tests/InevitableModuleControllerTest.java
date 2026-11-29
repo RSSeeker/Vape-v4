@@ -67,7 +67,21 @@ public final class InevitableModuleControllerTest {
 
         combat.w(); check(combat.q(),"panel collapsed");
         for(GuiComponent c:combat.f())if(!(c instanceof FrameHeaderComponent))check(!c.V$src$Z$1xhop3l(),"collapsed rows hidden");
-        combat.w(); check(!combat.q() && combat.W(reach).V$src$Z$1xhop3l(),"panel reopens with matching rows");
+        combat.setFilter("reach",false);
+        check(!combat.q() && combat.W(reach).V$src$Z$1xhop3l() && !combat.W(aura).V$src$Z$1xhop3l(),
+                "a search temporarily opens collapsed panels and shows only matching rows");
+        combat.A$src$I$wwnvku();
+        check(combat.W(reach).V$src$Z$1xhop3l(),"header refresh preserves search results");
+        combat.setFilter("  ",false);
+        check(combat.q() && !combat.W(reach).V$src$Z$1xhop3l(),"clearing the query restores the original collapsed state");
+        combat.setFilter("",true);
+        check(!combat.q() && combat.W(reach).V$src$Z$1xhop3l(),"favorites filter also reveals collapsed results");
+        combat.w(); combat.w();
+        combat.setFilter("",false);
+        check(!combat.q() && combat.W(reach).V$src$Z$1xhop3l(),"explicit header toggles during filtering set the restored state");
+        combat.setFilter("hidden",false);
+        check(!combat.W(hidden).V$src$Z$1xhop3l(),"search does not expose a user-hidden module");
+        combat.setFilter("",false);
         JsonObject saved=new JsonObject(); saved.assigned=true; combat.t(saved);
         check(combat.hasLayout(),"stored coordinates mark panel positioned"); combat.clearLayout();
         check(!combat.hasLayout(),"layout reset clears saved position marker");
