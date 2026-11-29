@@ -117,6 +117,7 @@ public class AutoMace extends Mod {
     private volatile boolean weaponSwapActive;
     private volatile boolean stunSlamFollowupPending;
     private volatile boolean stunSlamAxeObserved;
+    private volatile boolean stunClickRequiresOwner;
     private boolean stunSlamAutomatic;
     private int originalSlot = -1;
     private int weaponSlot = -1;
@@ -247,7 +248,8 @@ public class AutoMace extends Mod {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPostAttack(EventPostAttack event) {
         if (!this.weaponSwapActive || this.stunSlamTargetObject == null
-                || !AttackClickContext.isInsideClick() || this.attackGate.isPending()
+                || !AttackClickContext.isClickControllerAttack() || this.attackGate.isPending()
+                || this.stunClickRequiresOwner && !AttackClickContext.isOwnedClick(this)
                 || event.getTarget().isNull() || event.getTarget().getObject() != this.stunSlamTargetObject) {
             return;
         }
@@ -274,7 +276,7 @@ public class AutoMace extends Mod {
         // A completed local axe call is not proof of a server-side shield
         // break. It does let us queue the revalidated mace click immediately;
         // Minecraft's attack-key loop may consume it in this same game tick.
-        if (this.attackGate.takeRelease()) AttackKeyController.releaseAttackKey();
+        if (this.attackGate.takeRelease()) AttackKeyController.releaseTrackedAttackKey();
         if (this.attackGate.takeOutcome() < 0) {
             this.abortWeaponSwap(player);
             return;
@@ -290,7 +292,7 @@ public class AutoMace extends Mod {
         WorldClient world = event.getWorld();
         boolean otherAttackInput = this.attackInputSinceTick.getAndSet(false);
         boolean releasedAttackThisTick = this.attackGate.takeRelease();
-        if (releasedAttackThisTick) AttackKeyController.releaseAttackKey();
+        if (releasedAttackThisTick) AttackKeyController.releaseTrackedAttackKey();
         int attackOutcome = this.attackGate.takeOutcome();
         if (player.isNull() || world.isNull() || Minecraft.currentScreen().isNotNull()
                 || !ClientSettings.INSTANCE.isInputEnabled()
@@ -404,10 +406,11 @@ public class AutoMace extends Mod {
                 this.stunSlamTargetObject = target.getObject();
                 this.stunSlamAutomatic = automatic;
                 this.stunSlamAxeObserved = false;
+                this.stunClickRequiresOwner = true;
                 this.stunSlamFollowupPending = true;
                 this.weaponSwapTicks = 0;
                 this.weaponSwapActive = true;
-                AttackKeyController.releaseAttackKey();
+                AttackKeyController.releaseTrackedAttackKey();
                 if (!this.requestSyntheticAttack(true, automatic)) this.abortWeaponSwap(player);
                 return;
             }
@@ -437,6 +440,9 @@ public class AutoMace extends Mod {
         this.stunSlamTargetObject = target;
         this.stunSlamAutomatic = automatic;
         this.stunSlamAxeObserved = false;
+        // With a held axe a manual/synthetic input remains untouched. The
+        // automatic path queues its own tracked first click immediately after.
+        this.stunClickRequiresOwner = automatic;
         this.stunSlamFollowupPending = true;
         this.weaponSwapTicks = 0;
         this.weaponSwapActive = true;
@@ -451,7 +457,8 @@ public class AutoMace extends Mod {
         }
         player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6().g(this.maceSlot);
         this.weaponSlot = this.maceSlot;
-        AttackKeyController.releaseAttackKey();
+        this.stunClickRequiresOwner = true;
+        AttackKeyController.releaseTrackedAttackKey();
         if (!this.requestSyntheticAttack(true, this.stunSlamAutomatic)) {
             this.abortWeaponSwap(player);
             return;
@@ -497,7 +504,8 @@ public class AutoMace extends Mod {
         final boolean[] cancelled = new boolean[1];
         this.handleAttack(value -> cancelled[0] = value, true);
         if (!cancelled[0] && (heldMaceReady || alternateMaceReady || this.stunSlamFollowupPending)) {
-            AttackKeyController.releaseAttackKey();
+            if (this.weaponSwapActive) AttackKeyController.releaseTrackedAttackKey();
+            else AttackKeyController.releaseAttackKey();
             // An AutoMace-owned slot swap must not be re-swapped by HitSwap
             // or ShieldBreaker while its synthetic action is dispatched.
             if (!this.requestSyntheticAttack(this.weaponSwapActive, true)
@@ -1452,7 +1460,7 @@ public class AutoMace extends Mod {
         } : null, pressed -> {
             if (this.attackGate.complete(ticket, pressed)) {
                 AttackKeyController.cancelTrackedSyntheticAttacks(this);
-                AttackKeyController.releaseAttackKey();
+                AttackKeyController.releaseTrackedAttackKey();
             }
         });
         // This means accepted for execution, not that the attack has fired.
@@ -1480,7 +1488,7 @@ public class AutoMace extends Mod {
     private void abortWeaponSwap(EntityPlayerSP player) {
         boolean release = this.attackGate.cancel();
         AttackKeyController.cancelTrackedSyntheticAttacks(this);
-        if (release) AttackKeyController.releaseAttackKey();
+        if (release) AttackKeyController.releaseTrackedAttackKey();
         this.queuedAttackTicks = 0;
         if (player.isNotNull() && player.getObject() == this.weaponPlayerObject && this.originalSlot != -1) {
             InventoryPlayer inventory = player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6();
@@ -1500,6 +1508,7 @@ public class AutoMace extends Mod {
         this.weaponWorldObject = null;
         this.stunSlamAxeObserved = false;
         this.stunSlamFollowupPending = false;
+        this.stunClickRequiresOwner = false;
         this.stunSlamAutomatic = false;
         this.maceSlot = -1;
         this.originalAttackTick = -1;

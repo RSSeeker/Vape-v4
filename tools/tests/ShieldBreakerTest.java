@@ -55,9 +55,11 @@ public final class ShieldBreakerTest {
     private static EventKeyPress attack(ShieldBreaker module) { EventKeyPress event = new EventKeyPress(); module.onKeyPress(event); return event; }
     private static void tick(ShieldBreaker module) { module.onTick(new EventPreTick()); }
     private static void observed(ShieldBreaker module, Entity target) {
+        AttackClickContext.prepareNextClick(module);
         AttackClickContext.enter();
+        AttackClickContext.enterControllerAttack();
         try { module.onPostAttack(new EventPostAttack(target.getObject())); }
-        finally { AttackClickContext.exit(); }
+        finally { AttackClickContext.exitControllerAttack(); AttackClickContext.exit(); }
     }
     private static void testImmediateAndConfiguredDelays() throws Exception {
         reset(); ShieldBreaker module = module(); EntityOtherPlayerMP target = target(1, true); hit(target);
@@ -71,6 +73,15 @@ public final class ShieldBreakerTest {
         check(!click.canceled, "unchanged axe click passes consumption-time validation");
         module.onPostAttack(new EventPostAttack(target.getObject()));
         check(Minecraft.player.inventory.v() == 1, "an unrelated direct controller attack is not the queued click");
+        AttackClickContext.enter(); AttackClickContext.enterControllerAttack();
+        try { module.onPostAttack(new EventPostAttack(target.getObject())); }
+        finally { AttackClickContext.exitControllerAttack(); AttackClickContext.exit(); }
+        check(Minecraft.player.inventory.v() == 1, "an untracked same-target click does not complete the queued axe");
+        AttackClickContext.prepareNextClick(module); AttackClickContext.enter();
+        AttackClickContext.enterControllerAttack(); AttackClickContext.enterControllerAttack();
+        try { module.onPostAttack(new EventPostAttack(target.getObject())); }
+        finally { AttackClickContext.exitControllerAttack(); AttackClickContext.exitControllerAttack(); AttackClickContext.exit(); }
+        check(Minecraft.player.inventory.v() == 1, "a nested direct controller attack does not complete the queued axe");
         observed(module, target);
         check(Minecraft.player.inventory.v() == 0, "zero swap-back delay restores after the local axe call");
 
@@ -155,7 +166,9 @@ public final class ShieldBreakerTest {
 
         reset(); module = module(); hit(target); flag(module,"doubleClick",true); Minecraft.player.inventory.g(1);
         check(!attack(module).canceled && AttackKeyController.requests == 0, "held axe leaves the original attack intact");
-        observed(module,target);
+        AttackClickContext.enter(); AttackClickContext.enterControllerAttack();
+        try { module.onPostAttack(new EventPostAttack(target.getObject())); }
+        finally { AttackClickContext.exitControllerAttack(); AttackClickContext.exit(); }
         check(AttackKeyController.requests == 1 && AttackKeyController.presses == 1 && Minecraft.player.inventory.v() == 1,
                 "held axe immediately follows the observed first attack");
         observed(module,target);

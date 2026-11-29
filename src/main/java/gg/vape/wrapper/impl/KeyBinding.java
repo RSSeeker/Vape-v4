@@ -84,6 +84,13 @@ extends Wrapper {
         return new InputMappingsInput(KeyBinding.vapeInstance.getMappings().hJ.l(this.I));
     }
 
+    /** Identity of the bound input, including its mouse/keyboard type. */
+    public Object getBoundInputHandle() {
+        return ForgeVersion.MC_1_16_5.d()
+                ? this.u$src$Lgg_vape_wrapper_impl_InputMappingsInput_$1c10gpv().getObject()
+                : Integer.valueOf(this.getKeyCode());
+    }
+
     public static void onTick(KeyBinding keyBinding) {
         if (ForgeVersion.MC_1_16_5.d()) {
             KeyBinding.vapeInstance.getMappings().hJ.x(keyBinding.u$src$Lgg_vape_wrapper_impl_InputMappingsInput_$1c10gpv().getObject());

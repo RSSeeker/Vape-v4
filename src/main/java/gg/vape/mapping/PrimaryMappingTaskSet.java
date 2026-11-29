@@ -141,7 +141,7 @@ extends MappingTaskSet {
         if (ForgeVersion.MC_1_21_11.L() || ForgeVersion.MC_1_8_9.L()) {
             this.D.add(new LivingSpecialsRenderMappingTask());
         }
-        if (ForgeVersion.MC_1_21_11.d()) {
+        if (ForgeVersion.MC_1_20_6.d()) {
             this.D.add(new KeyBindingStateEventMappingTask());
         }
         if (NativeBridge.isBadlion189Runtime()) {

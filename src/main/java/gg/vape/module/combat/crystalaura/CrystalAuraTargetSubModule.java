@@ -64,7 +64,7 @@ extends SubModule<CrystalAura> {
     private final NumberValue aimSpeed = NumberValue.createWithDescription(this, "Aim speed", "#.#", "", 1.0, 4.5, 10.0, "Aim rotation speed");
     private final TimerUtil stateTimer;
     private FixedRotationController rotationController;
-    private final TimerUtil actionTimer;
+    private final CrystalCycleDelay actionDelay;
     private CrystalAuraActionState state;
     private final ModeOption rapidFireMode;
     private static final Color SAFE_COLOR;
@@ -100,7 +100,8 @@ extends SubModule<CrystalAura> {
         this.savedSlot = -1;
         this.pendingRemoveEntityId = -1;
         this.resetObsidianState();
-        this.actionTimer.reset();
+        // Keep the last real action across target resets and toggles so the
+        // configured between-cycle delay cannot be bypassed by reacquiring.
         this.stateTimer.reset();
         this.debugMessage = "";
     }
@@ -182,7 +183,7 @@ extends SubModule<CrystalAura> {
             this.clearTracking("target obsidian no longer has valid crystal placement space");
             return;
         }
-        if (!this.actionTimer.hasTimeElapsed((long)this.delay.getRandomValue())) {
+        if (!this.actionDelay.hasElapsed(System.currentTimeMillis(), (long)this.delay.getRandomValue())) {
             KeyBinding useItemKey = Minecraft.gameSettings().b$src$Lgg_vape_wrapper_impl_KeyBinding_$1yi3362();
             if (useItemKey.u() || useItemKey.isPressed()) {
                 KeyBinding.setKeyBindState(useItemKey, false);
@@ -226,6 +227,7 @@ extends SubModule<CrystalAura> {
                     KeyBinding.setKeyBindState(useItemKey, true);
                     KeyBinding.onTick(useItemKey);
                     KeyBinding.setKeyBindState(useItemKey, false);
+                    this.actionDelay.recordAction(System.currentTimeMillis());
                     this.setState(CrystalAuraActionState.BREAKING_CRYSTAL, "placement click sent, waiting for crystal");
                 }
             }
@@ -540,7 +542,7 @@ extends SubModule<CrystalAura> {
                     }
                     this.trackedCrystal = null;
                     this.setState(CrystalAuraActionState.PLACING_CRYSTAL, "attack packet sent");
-                    this.actionTimer.reset();
+                    this.actionDelay.recordAction(System.currentTimeMillis());
                 }
             }
             return;
@@ -558,7 +560,7 @@ extends SubModule<CrystalAura> {
                 }
                 this.trackedCrystal = null;
                 this.setState(CrystalAuraActionState.PLACING_CRYSTAL, "attack packet sent");
-                this.actionTimer.reset();
+                this.actionDelay.recordAction(System.currentTimeMillis());
             }
         }
     }
@@ -683,7 +685,6 @@ extends SubModule<CrystalAura> {
                 this.trackedCrystal = crystal;
             } else {
                 this.setState(CrystalAuraActionState.PLACING_CRYSTAL, "crystal missing above obsidian");
-                this.actionTimer.reset();
                 return;
             }
         }
@@ -771,7 +772,7 @@ extends SubModule<CrystalAura> {
         this.rotationManager = RotationManager.INSTANCE;
         this.rotationClaim = SharedModuleControlClaims.rotation;
         this.state = CrystalAuraActionState.IDLE;
-        this.actionTimer = new TimerUtil();
+        this.actionDelay = new CrystalCycleDelay();
         this.stateTimer = new TimerUtil();
         this.crystalAura = (CrystalAura)parent;
         this.addValue(this.aimSpeed, this.antiSuicide, this.maxSelfDamage, this.delay, this.optimizationMode, this.placeObsidian, this.showTargetBlock);

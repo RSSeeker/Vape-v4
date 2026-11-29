@@ -79,11 +79,13 @@ public final class AutoMaceModuleTest {
     }
 
     private static void observed(AutoMace module, Entity target) {
+        AttackClickContext.prepareNextClick(module);
         AttackClickContext.enter();
+        AttackClickContext.enterControllerAttack();
         try {
             module.onPostAttack(new EventPostAttack(target.getObject()));
         } finally {
-            AttackClickContext.exit();
+            AttackClickContext.exitControllerAttack(); AttackClickContext.exit();
         }
     }
 
@@ -119,6 +121,15 @@ public final class AutoMaceModuleTest {
         check(AttackKeyController.requests == 1, "a different entity with a reused id does not authorize the slam");
         module.onPostAttack(new EventPostAttack(target.getObject()));
         check(AttackKeyController.requests == 1, "an unrelated direct controller attack cannot trigger the slam");
+        AttackClickContext.enter(); AttackClickContext.enterControllerAttack();
+        try { module.onPostAttack(new EventPostAttack(target.getObject())); }
+        finally { AttackClickContext.exitControllerAttack(); AttackClickContext.exit(); }
+        check(AttackKeyController.requests == 1, "an unrelated same-target click cannot stand in for the tracked axe click");
+        AttackClickContext.prepareNextClick(module); AttackClickContext.enter();
+        AttackClickContext.enterControllerAttack(); AttackClickContext.enterControllerAttack();
+        try { module.onPostAttack(new EventPostAttack(target.getObject())); }
+        finally { AttackClickContext.exitControllerAttack(); AttackClickContext.exitControllerAttack(); AttackClickContext.exit(); }
+        check(AttackKeyController.requests == 1, "a nested same-target controller attack cannot advance the axe phase");
         observed(module, target);
         check(AttackKeyController.requests == 2 && AttackKeyController.presses == 1
                 && Minecraft.player.inventory.v() == 2, "the confirmed axe click queues the mace follow-up immediately");
@@ -142,7 +153,9 @@ public final class AutoMaceModuleTest {
         Minecraft.player.inventory.g(1);
         check(!attack(module).canceled && AttackKeyController.requests == 0,
                 "the held axe's original click is not replaced");
-        observed(module, target);
+        AttackClickContext.enter(); AttackClickContext.enterControllerAttack();
+        try { module.onPostAttack(new EventPostAttack(target.getObject())); }
+        finally { AttackClickContext.exitControllerAttack(); AttackClickContext.exit(); }
         check(AttackKeyController.requests == 1 && AttackKeyController.presses == 1
                 && Minecraft.player.inventory.v() == 2,
                 "a completed held-axe click immediately presses the mace follow-up");
@@ -487,8 +500,9 @@ public final class AutoMaceModuleTest {
         AttackKeyController.runDeferred();
         observed(auto, target);
         AttackClickContext.enter();
+        AttackClickContext.enterControllerAttack();
         try { swap.onPostAttack(new EventPostAttack(target.getObject())); }
-        finally { AttackClickContext.exit(); }
+        finally { AttackClickContext.exitControllerAttack(); AttackClickContext.exit(); }
         check(AttackKeyController.requests == 2 && Minecraft.player.inventory.v() == 2,
                 "only AutoMace schedules the follow-up for its owned axe event");
         AttackKeyController.runDeferred();
@@ -509,10 +523,11 @@ public final class AutoMaceModuleTest {
         check(!held.canceled && AttackKeyController.requests == 0 && Minecraft.player.inventory.v() == 1,
                 "HitSwap owns the held-axe click without a competing AutoMace swap");
         AttackClickContext.enter();
+        AttackClickContext.enterControllerAttack();
         try {
             swap.onPostAttack(new EventPostAttack(target.getObject()));
             auto.onPostAttack(new EventPostAttack(target.getObject()));
-        } finally { AttackClickContext.exit(); }
+        } finally { AttackClickContext.exitControllerAttack(); AttackClickContext.exit(); }
         check(AttackKeyController.requests == 1 && Minecraft.player.inventory.v() == 2,
                 "HitSwap alone queues the held-axe follow-up");
         tick(auto);

@@ -56,6 +56,7 @@ public final class ObfuscatedClassAudit {
             "gg/vape/module/combat/aimassist/AimAssistRotationSubModule",
             "gg/vape/module/combat/aimassist/AimAssistTargetingSubModule",
             "gg/vape/module/combat/automace/AutoMaceRotationController",
+            "gg/vape/module/combat/crystalaura/CrystalAuraTargetSubModule",
             "gg/vape/module/extension/ReloadScriptsModule",
             "gg/vape/module/extension/ScriptModule",
             "gg/vape/module/none/ClientSettings",

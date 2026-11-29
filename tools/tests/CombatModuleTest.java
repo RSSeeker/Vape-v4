@@ -282,11 +282,13 @@ public final class CombatModuleTest {
     }
 
     private static void observed(HitSwap swap, Entity target) {
+        AttackClickContext.prepareNextClick(swap);
         AttackClickContext.enter();
+        AttackClickContext.enterControllerAttack();
         try {
             swap.onPostAttack(new EventPostAttack(target.getObject()));
         } finally {
-            AttackClickContext.exit();
+            AttackClickContext.exitControllerAttack(); AttackClickContext.exit();
         }
     }
 
@@ -307,6 +309,15 @@ public final class CombatModuleTest {
         check(!initialClick.canceled, "the accepted axe click passes input-loop revalidation");
         swap.onPostAttack(new EventPostAttack(target.getObject()));
         check(AttackKeyController.requests == 1, "an unrelated direct controller attack does not trigger the slam");
+        AttackClickContext.enter(); AttackClickContext.enterControllerAttack();
+        try { swap.onPostAttack(new EventPostAttack(target.getObject())); }
+        finally { AttackClickContext.exitControllerAttack(); AttackClickContext.exit(); }
+        check(AttackKeyController.requests == 1, "a same-target physical click cannot impersonate the queued axe");
+        AttackClickContext.prepareNextClick(swap); AttackClickContext.enter();
+        AttackClickContext.enterControllerAttack(); AttackClickContext.enterControllerAttack();
+        try { swap.onPostAttack(new EventPostAttack(target.getObject())); }
+        finally { AttackClickContext.exitControllerAttack(); AttackClickContext.exitControllerAttack(); AttackClickContext.exit(); }
+        check(AttackKeyController.requests == 1, "nested direct attacks cannot advance the queued axe phase");
         observed(swap, player(71, true));
         check(AttackKeyController.requests == 1, "a different entity with a reused ID does not trigger the slam");
         observed(swap, target);
@@ -326,7 +337,9 @@ public final class CombatModuleTest {
         Minecraft.player.inventory.g(1);
         check(!begin(swap).canceled && AttackKeyController.requests == 0,
                 "already holding an axe leaves the original click intact");
-        observed(swap, target);
+        AttackClickContext.enter(); AttackClickContext.enterControllerAttack();
+        try { swap.onPostAttack(new EventPostAttack(target.getObject())); }
+        finally { AttackClickContext.exitControllerAttack(); AttackClickContext.exit(); }
         check(AttackKeyController.requests == 1 && AttackKeyController.presses == 1
                 && Minecraft.player.inventory.v() == 2, "held-axe mode follows up immediately after the axe event");
         for (int i = 0; i < 3; ++i) swap.onTick(new EventPreTick());

@@ -10,6 +10,10 @@ extends EventAttackBase {
 
     @Override
     public boolean fire() {
-        return super.fire();
+        try {
+            return super.fire();
+        } finally {
+            gg.vape.input.AttackClickContext.exitControllerAttack();
+        }
     }
 }

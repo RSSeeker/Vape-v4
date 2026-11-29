@@ -48,6 +48,7 @@ extends Mod {
     private int queuedAttackTicks;
     private volatile boolean awaitingStunAxe;
     private volatile boolean stunAxePressed;
+    private volatile boolean stunClickRequiresOwner;
     public final BooleanValue stunSlam;
     private int tickCounter;
     public final BooleanValue axes;
@@ -155,6 +156,7 @@ extends Mod {
             this.queuedAttackTicks = 0;
             this.awaitingStunAxe = false;
             this.stunAxePressed = false;
+            this.stunClickRequiresOwner = false;
             this.swapActive = false;
             this.originalSlot = -1;
             this.swappedSlot = -1;
@@ -170,7 +172,7 @@ extends Mod {
             // Do not undo a manual slot change made while the swap was pending.
             if (inventory.v() == expectedSlot && restoreSlot != expectedSlot) inventory.g(restoreSlot);
         }
-        if (release) AttackKeyController.releaseAttackKey();
+        if (release) AttackKeyController.releaseTrackedAttackKey();
         CombatSwapCoordinator.release(this);
     }
 
@@ -180,7 +182,7 @@ extends Mod {
             release = this.swingReleasePending;
             this.swingReleasePending = false;
         }
-        if (release) AttackKeyController.releaseAttackKey();
+        if (release) AttackKeyController.releaseTrackedAttackKey();
     }
 
     private void queueSwapAttack(boolean firstStunPhase, boolean stunFollowup) {
@@ -199,6 +201,7 @@ extends Mod {
             this.swapAttackInFlight = true;
             this.swapAttackOutcome = 0;
             this.queuedAttackTicks = 0;
+            if (firstStunPhase || stunFollowup) this.stunClickRequiresOwner = true;
         }
         EntityPlayerSP queuedPlayer = Minecraft.thePlayer();
         if (queuedPlayer.isNull() || queuedPlayer.getObject() != playerObject || slot < 0 || slot >= 9) {
@@ -212,7 +215,7 @@ extends Mod {
             return;
         }
         final Object stackObject = stack.getObject();
-        AttackKeyController.releaseAttackKey();
+        AttackKeyController.releaseTrackedAttackKey();
         AttackKeyController.requestTrackedSyntheticAttack(this, () -> {
             synchronized (this.swapRequestLock) {
                 if (epoch != this.swapRequestEpoch || !this.swapActive
@@ -259,7 +262,7 @@ extends Mod {
             }
             if (releaseLate) {
                 AttackKeyController.cancelTrackedSyntheticAttacks(this);
-                AttackKeyController.releaseAttackKey();
+                AttackKeyController.releaseTrackedAttackKey();
             }
         });
     }
@@ -413,7 +416,8 @@ extends Mod {
 
     @EventHandler(priority=EventPriority.HIGHEST)
     public void onPostAttack(EventPostAttack event) {
-        if (!this.swapActive || !this.stunSlamActive || !AttackClickContext.isInsideClick()
+        if (!this.swapActive || !this.stunSlamActive || !AttackClickContext.isClickControllerAttack()
+                || this.stunClickRequiresOwner && !AttackClickContext.isOwnedClick(this)
                 || event.getTarget().isNull() || event.getTarget().getObject() != this.swapTargetObject) return;
         EntityPlayerSP player = Minecraft.thePlayer();
         if (!this.awaitingStunAxe) {

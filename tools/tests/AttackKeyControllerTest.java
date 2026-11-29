@@ -21,19 +21,27 @@ public final class AttackKeyControllerTest {
         ForgeVersion.MC_26_2.modern = modern;
         ForgeVersion.MC_1_20_6.modern = true;
         Minecraft.gameThread = true;
+        Minecraft.tasks.clear();
         Minecraft.KEY.onTick(0);
-        AttackKeyController.pruneCanceledTrackedClicks();
+        AttackKeyController.pruneDiscardedTrackedClicks();
+        AttackKeyController.setConsumptionHookAvailable(true);
+        AttackKeyController.setAttackLoopHookAvailable(true);
         EventTickBase.PRE_TICK_EXECUTOR = new ThreadBoundExecutor();
         SyntheticAttackRequestEvent.cancel = false;
         SyntheticAttackRequestEvent.onFire = null;
         SyntheticAttackRequestEvent.fired = 0;
         KeyBindingHelper.presses = 0;
         KeyBindingHelper.releases = 0;
+        KeyBindingHelper.dropPress = false;
     }
     private static boolean consumeClick() {
         if (Minecraft.KEY.V() <= 0) throw new AssertionError("no queued click to consume");
         Minecraft.KEY.onTick(Minecraft.KEY.V() - 1);
-        return AttackKeyController.cancelConsumedTrackedClick();
+        AttackKeyController.observeKeyConsumption(Minecraft.KEY.getObject(), true);
+        AttackKeyController.beginAttackKeyClick();
+        AttackKeyController.TrackedClick click = AttackKeyController.takeConsumedTrackedClick();
+        try { return click != null && click.isInvalid(); }
+        finally { AttackKeyController.finishConsumedTrackedClick(click); AttackKeyController.endAttackKeyClick(); }
     }
 
     private static void tracked(Mod source) {
@@ -165,9 +173,58 @@ public final class AttackKeyControllerTest {
         AttackKeyController.cancelTrackedSyntheticAttacks(source);
         Minecraft.gameThread = true;
         Minecraft.KEY.onTick(0); // vanilla discarded input without startAttack
-        AttackKeyController.pruneCanceledTrackedClicks();
+        AttackKeyController.pruneDiscardedTrackedClicks();
         Minecraft.KEY.onTick(1);
         check(!consumeClick(), "discarded canceled clicks are pruned before the next physical click");
+
+        reset(false);
+        tracked(source);
+        Minecraft.KEY.onTick(0); // vanilla discards a still-active tracked input
+        AttackKeyController.pruneDiscardedTrackedClicks();
+        Minecraft.KEY.onTick(1);
+        check(!consumeClick(), "discarded live clicks are pruned before the next physical click");
+        tracked(source);
+        Minecraft.KEY.onTick(0);
+        tracked(source); // a fresh request sees the old empty queue
+        AttackKeyController.cancelTrackedSyntheticAttacks(source);
+        check(Minecraft.KEY.V() == 0, "a fresh tracked request replaces stale markers from an empty counter");
+
+        reset(false);
+        Minecraft.gameThread = false;
+        AtomicBoolean queuedValid = new AtomicBoolean(true);
+        AtomicInteger queuedResult = new AtomicInteger();
+        AttackKeyController.requestTrackedSyntheticAttack(source, queuedValid::get, () -> true,
+                pressed -> queuedResult.set(pressed ? 1 : -1));
+        check(Minecraft.KEY.V() == 0 && Minecraft.tasks.size() == 1 && queuedResult.get() == 0,
+                "an off-thread tracked press waits for the real game thread");
+        queuedValid.set(false);
+        Minecraft.gameThread = true;
+        Minecraft.runTasks();
+        check(Minecraft.KEY.V() == 0 && queuedResult.get() == -1,
+                "a deferred tracked request revalidates before touching vanilla input");
+
+        reset(true);
+        Thread wrongOwner = new Thread(() -> EventTickBase.PRE_TICK_EXECUTOR.runPending());
+        wrongOwner.start(); wrongOwner.join();
+        tracked(source);
+        check(Minecraft.KEY.V() == 1 && Minecraft.tasks.isEmpty(),
+                "a game-thread tracked press does not defer to a polling-thread tick owner");
+        AttackKeyController.cancelTrackedSyntheticAttacks(source);
+
+        reset(true);
+        Minecraft.gameThread = false;
+        AttackKeyController.releaseTrackedAttackKey();
+        tracked(source);
+        check(Minecraft.tasks.size() == 2 && KeyBindingHelper.releases == 0 && KeyBindingHelper.presses == 0,
+                "off-thread tracked release and press both wait for the game thread");
+        Minecraft.gameThread = true;
+        Minecraft.tasks.remove().run();
+        check(KeyBindingHelper.releases == 1 && KeyBindingHelper.presses == 0,
+                "the tracked release runs before its queued press");
+        Minecraft.runTasks();
+        check(KeyBindingHelper.presses == 1 && Minecraft.KEY.V() == 1,
+                "the queued tracked press follows on the same game-thread queue");
+        AttackKeyController.cancelTrackedSyntheticAttacks(source);
 
         reset(false);
         Mod other = new Mod();
@@ -191,6 +248,89 @@ public final class AttackKeyControllerTest {
         tracked(source);
         AttackKeyController.cancelTrackedSyntheticAttacks(source);
         check(Minecraft.KEY.V() == 1, "legacy versions without a paired click hook keep their original behavior");
+
+        // Model the actual consumeClick hook, including the branch where the
+        // game drains clicks without ever entering startAttack.
+        reset(false);
+        Minecraft.KEY.onTick(1); // a physical click precedes the tracked one
+        tracked(source);
+        Minecraft.KEY.onTick(1); AttackKeyController.observeKeyConsumption(Minecraft.KEY.getObject(), true);
+        AttackKeyController.beginAttackKeyClick();
+        check(AttackKeyController.takeConsumedTrackedClick() == null,
+                "an observed physical click is not confused with a later tracked click");
+        AttackKeyController.endAttackKeyClick();
+        Minecraft.KEY.onTick(0); AttackKeyController.observeKeyConsumption(Minecraft.KEY.getObject(), true);
+        AttackKeyController.beginAttackKeyClick();
+        AttackKeyController.TrackedClick taken = AttackKeyController.takeConsumedTrackedClick();
+        check(taken != null && taken.getOwner() == source && !taken.isInvalid(),
+                "the exact tracked owner follows its physical predecessor");
+        Minecraft.gameThread = false;
+        AttackKeyController.cancelTrackedSyntheticAttacks(source);
+        check(taken.isInvalid(), "disable invalidates a consumed click while its event is in flight");
+        AttackKeyController.finishConsumedTrackedClick(taken);
+        AttackKeyController.endAttackKeyClick();
+        Minecraft.gameThread = true;
+
+        reset(false);
+        tracked(source);
+        Minecraft.KEY.onTick(0); AttackKeyController.observeKeyConsumption(Minecraft.KEY.getObject(), true);
+        AttackKeyController.observeKeyConsumption(Minecraft.KEY.getObject(), false); // drain loop ends, no attack
+        Minecraft.KEY.onTick(1);
+        Minecraft.KEY.onTick(0); AttackKeyController.observeKeyConsumption(Minecraft.KEY.getObject(), true);
+        AttackKeyController.beginAttackKeyClick();
+        check(AttackKeyController.takeConsumedTrackedClick() == null,
+                "a discarded synthetic click cannot claim a subsequent physical click");
+        AttackKeyController.endAttackKeyClick();
+
+        reset(false);
+        Minecraft.KEY.onTick(1); tracked(source);
+        Minecraft.gameThread = false; AttackKeyController.cancelTrackedSyntheticAttacks(source); Minecraft.gameThread = true;
+        Minecraft.KEY.onTick(1); AttackKeyController.observeKeyConsumption(Minecraft.KEY.getObject(), true); // discarded physical
+        Minecraft.KEY.onTick(0); AttackKeyController.observeKeyConsumption(Minecraft.KEY.getObject(), true);
+        AttackKeyController.beginAttackKeyClick();
+        taken = AttackKeyController.takeConsumedTrackedClick();
+        check(taken != null && taken.isInvalid(), "discarded clicks ahead cannot hide a canceled tracked click");
+        AttackKeyController.finishConsumedTrackedClick(taken);
+        AttackKeyController.endAttackKeyClick();
+
+        reset(false);
+        KeyBindingHelper.dropPress = true;
+        AtomicInteger missing = new AtomicInteger();
+        AttackKeyController.requestTrackedSyntheticAttack(source, () -> true, () -> true,
+                pressed -> missing.set(pressed ? 1 : -1));
+        check(missing.get() == -1 && Minecraft.KEY.V() == 0,
+                "an unbound key cannot leave a phantom tracked click");
+        Minecraft.KEY.onTick(1);
+        check(!consumeClick(), "a later physical click is not claimed after a failed key press");
+
+        reset(false);
+        tracked(source);
+        Minecraft.KEY.bound = new Object();
+        check(consumeClick(), "a changed input binding invalidates a queued tracked click");
+        Minecraft.KEY.onTick(1);
+        check(!consumeClick(), "a physical click after rebinding remains untracked");
+
+        reset(false);
+        tracked(source);
+        gg.vape.wrapper.impl.KeyBinding oldKey = Minecraft.KEY;
+        Minecraft.KEY = new gg.vape.wrapper.impl.KeyBinding();
+        Minecraft.KEY.onTick(1);
+        check(!consumeClick(), "a replacement attack-key object cannot inherit an old click");
+        check(oldKey.V() == 1, "a key replacement does not mutate the old binding offhand");
+
+        reset(false);
+        AttackKeyController.setConsumptionHookAvailable(false);
+        AtomicInteger unavailable = new AtomicInteger();
+        AttackKeyController.requestTrackedSyntheticAttack(source, () -> true, () -> true,
+                pressed -> unavailable.set(pressed ? 1 : -1));
+        check(unavailable.get() == -1 && Minecraft.KEY.V() == 0,
+                "a missing consume hook fails closed instead of queuing an unguarded swap attack");
+        reset(false);
+        AttackKeyController.setAttackLoopHookAvailable(false);
+        AttackKeyController.requestTrackedSyntheticAttack(source, () -> true, () -> true,
+                pressed -> unavailable.set(pressed ? 1 : -1));
+        check(unavailable.get() == -1 && Minecraft.KEY.V() == 0,
+                "a missing attack-loop hook also fails closed");
         System.out.println("Attack key controller: " + checks + " headless assertions passed");
     }
 }

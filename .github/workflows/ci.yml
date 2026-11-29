@@ -104,6 +104,12 @@ jobs:
         run: |
           & python -B -X utf8 tools/tests/run_attack_key_controller_tests.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $crystalClasses = Join-Path $env:RUNNER_TEMP 'crystal-cycle-tests'
+          New-Item -ItemType Directory -Force -Path $crystalClasses | Out-Null
+          & javac --release 8 -encoding UTF-8 -d $crystalClasses src/main/java/gg/vape/module/combat/crystalaura/CrystalCycleDelay.java tools/tests/CrystalCycleDelayTest.java
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & java -cp $crystalClasses CrystalCycleDelayTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & python -B -X utf8 tools/tests/run_clicker_startup_tests.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & python -B -X utf8 tools/tests/run_shieldbreaker_tests.py

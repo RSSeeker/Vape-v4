@@ -10,6 +10,7 @@ import gg.vape.wrapper.impl.Minecraft;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -18,19 +19,49 @@ public class AttackKeyController {
     // an already queued click. Track swap-owned presses until startAttack so
     // an aborted/disabled sequence cannot later attack with a restored slot.
     private static final List<TrackedClick> TRACKED_CLICKS = new ArrayList<TrackedClick>();
+    private static final List<TrackedClick> IN_FLIGHT_CLICKS = new ArrayList<TrackedClick>();
+    private static final ThreadLocal<ObservedConsumption> OBSERVED_CONSUMPTION = new ThreadLocal<ObservedConsumption>();
+    private static final ThreadLocal<Boolean> ATTACK_KEY_INVOCATION = new ThreadLocal<Boolean>();
+    private static volatile boolean consumptionHookAvailable;
+    private static volatile boolean attackLoopHookAvailable;
 
-    private static final class TrackedClick {
-        final Mod owner;
+    /** Called only after the corresponding game-class transformation commits. */
+    public static void setConsumptionHookAvailable(boolean available) {
+        consumptionHookAvailable = available;
+    }
+
+    public static void setAttackLoopHookAvailable(boolean available) {
+        attackLoopHookAvailable = available;
+    }
+
+    private static final class ObservedConsumption {
+        final TrackedClick click; // null means a physical/untracked press
+        ObservedConsumption(TrackedClick click) { this.click = click; }
+    }
+
+    public static final class TrackedClick {
+        private final Mod owner;
         final Object key;
+        final Object boundInput;
         int clicksAhead;
         final BooleanSupplier stillValid;
         volatile boolean cancelled;
 
-        TrackedClick(Mod owner, Object key, int clicksAhead, BooleanSupplier stillValid) {
+        TrackedClick(Mod owner, Object key, Object boundInput, int clicksAhead, BooleanSupplier stillValid) {
             this.owner = owner;
             this.key = key;
+            this.boundInput = boundInput;
             this.clicksAhead = clicksAhead;
             this.stillValid = stillValid;
+        }
+
+        public Mod getOwner() { return this.owner; }
+
+        public boolean isInvalid() {
+            if (this.cancelled) return true;
+            KeyBinding current = Minecraft.a_w3_0_S().F();
+            return current.getObject() != this.key || !Objects.equals(current.getBoundInputHandle(), this.boundInput)
+                    || !this.stillValid.getAsBoolean() || this.cancelled;
         }
     }
 
@@ -45,6 +76,16 @@ public class AttackKeyController {
     private static void releaseAttackKeyNow() {
         KeyBinding attackKey = Minecraft.a_w3_0_S().F();
         KeyBindingHelper.updateKeyBinding(attackKey, false, false);
+    }
+
+    /** Keep releases ordered with tracked presses on the actual game thread. */
+    public static void releaseTrackedAttackKey() {
+        if (ForgeVersion.MC_1_20_6.d()) {
+            if (AttackClickContext.isInsideClick() || Minecraft.isOnGameThread()) releaseAttackKeyNow();
+            else Minecraft.v(AttackKeyController::releaseAttackKeyNow);
+        } else {
+            releaseAttackKey();
+        }
     }
 
     public static boolean requestSyntheticAttack(Mod module) {
@@ -77,35 +118,60 @@ public class AttackKeyController {
                     SyntheticAttackRequestEvent event = new SyntheticAttackRequestEvent(module);
                     if (!event.fire() && stillValid.getAsBoolean()) {
                         if (validAtConsumption != null && ForgeVersion.MC_1_20_6.d()) {
-                            AttackKeyController.pressTrackedAttackNow(module, validAtConsumption);
+                            // Never queue a swap-owned click without both
+                            // committed hooks: an unidentifiable click could
+                            // otherwise outlive a restored weapon slot.
+                            if (consumptionHookAvailable && attackLoopHookAvailable) {
+                                pressed = AttackKeyController.pressTrackedAttackNow(module, validAtConsumption);
+                            }
                         } else {
                             AttackKeyController.pressAttackKeyNow();
+                            pressed = true;
                         }
-                        pressed = true;
                     }
                 }
             } finally {
                 completed.accept(pressed);
             }
         };
-        if (AttackKeyController.shouldRunOnClientTick()) {
+        if (validAtConsumption != null && ForgeVersion.MC_1_20_6.d()) {
+            // The pre-tick executor can be owned by an input polling thread.
+            // A tracked press reads and writes vanilla's click counter, so it
+            // must be serialized with consumption on the actual game thread.
+            if (AttackClickContext.isInsideClick() || Minecraft.isOnGameThread()) request.run();
+            else Minecraft.v(request);
+        } else if (AttackKeyController.shouldRunOnClientTick()) {
             EventTickBase.PRE_TICK_EXECUTOR.execute(request);
         } else {
             request.run();
         }
     }
 
-    private static void pressTrackedAttackNow(Mod module, BooleanSupplier validAtConsumption) {
+    private static boolean pressTrackedAttackNow(Mod module, BooleanSupplier validAtConsumption) {
         KeyBinding key = Minecraft.a_w3_0_S().F();
         synchronized (TRACKED_CLICKS) {
             int ahead = Math.max(0, key.V());
             if (ahead == 0 && Minecraft.isOnGameThread()) {
-                TRACKED_CLICKS.removeIf(click -> click.cancelled || click.key != key.getObject());
+                // The old input may have been discarded (e.g. while using an
+                // item), without a startAttack callback. No tracked entry can
+                // still be present in an empty vanilla counter.
+                TRACKED_CLICKS.clear();
             }
-            TrackedClick click = new TrackedClick(module, key.getObject(), ahead, validAtConsumption);
+            TrackedClick click = new TrackedClick(module, key.getObject(), key.getBoundInputHandle(), ahead, validAtConsumption);
             TRACKED_CLICKS.add(click);
             try {
                 KeyBindingHelper.updateKeyBinding(key, true, true);
+                int after = key.V();
+                if (after != ahead + 1) {
+                    // An unbound/reconfigured key may not have received the
+                    // synthetic click at all. Do not leave a phantom marker
+                    // that could later consume a physical click's identity.
+                    TRACKED_CLICKS.remove(click);
+                    if (after > ahead) key.onTick(after - 1);
+                    KeyBindingHelper.updateKeyBinding(key, false, false);
+                    return false;
+                }
+                return true;
             } catch (RuntimeException | Error failure) {
                 TRACKED_CLICKS.remove(click);
                 throw failure;
@@ -113,32 +179,78 @@ public class AttackKeyController {
         }
     }
 
-    /** Called at startAttack, immediately after vanilla consumes one queued click. */
-    public static boolean cancelConsumedTrackedClick() {
+    private static TrackedClick removeConsumedClick(Object key) {
         TrackedClick consumed = null;
-        synchronized (TRACKED_CLICKS) {
-            if (TRACKED_CLICKS.isEmpty()) return false;
-            Object key = Minecraft.a_w3_0_S().F().getObject();
-            for (Iterator<TrackedClick> it = TRACKED_CLICKS.iterator(); it.hasNext();) {
-                TrackedClick click = it.next();
-                if (click.key != key) {
-                    it.remove();
-                } else if (click.clicksAhead == 0 && consumed == null) {
-                    consumed = click;
-                    it.remove();
-                } else if (click.clicksAhead > 0) {
-                    --click.clicksAhead;
-                }
+        for (Iterator<TrackedClick> it = TRACKED_CLICKS.iterator(); it.hasNext();) {
+            TrackedClick click = it.next();
+            if (click.key != key) {
+                it.remove();
+            } else if (click.clicksAhead == 0 && consumed == null) {
+                consumed = click;
+                it.remove();
+            } else if (click.clicksAhead > 0) {
+                --click.clicksAhead;
             }
         }
-        // Do not hold the queue lock while asking the owning module: its
-        // lifecycle methods can cancel from a different thread.
-        return consumed != null && (consumed.cancelled || !consumed.stillValid.getAsBoolean() || consumed.cancelled);
+        return consumed;
+    }
+
+    /** Called after KeyMapping.consumeClick, including calls which discard input. */
+    public static void observeKeyConsumption(Object key, boolean consumed) {
+        synchronized (TRACKED_CLICKS) {
+            ObservedConsumption previous = OBSERVED_CONSUMPTION.get();
+            if (TRACKED_CLICKS.isEmpty() && previous == null) return;
+            if (key != Minecraft.a_w3_0_S().F().getObject()) return;
+            if (previous != null && previous.click != null) IN_FLIGHT_CLICKS.remove(previous.click);
+            OBSERVED_CONSUMPTION.remove();
+            if (!consumed) return;
+            TrackedClick click = removeConsumedClick(key);
+            if (click != null) IN_FLIGHT_CLICKS.add(click);
+            // Even an untracked click needs a marker: it must not be mistaken
+            // for a tracked click behind it in the same vanilla counter.
+            OBSERVED_CONSUMPTION.set(new ObservedConsumption(click));
+        }
+    }
+
+    /** Called around Minecraft's own invocation of startAttack. */
+    public static void beginAttackKeyClick() {
+        ATTACK_KEY_INVOCATION.set(Boolean.TRUE);
+    }
+
+    public static void endAttackKeyClick() {
+        ATTACK_KEY_INVOCATION.remove();
+        AttackClickContext.discardPreparedClick();
+        synchronized (TRACKED_CLICKS) {
+            ObservedConsumption unused = OBSERVED_CONSUMPTION.get();
+            if (unused != null && unused.click != null) IN_FLIGHT_CLICKS.remove(unused.click);
+            OBSERVED_CONSUMPTION.remove();
+        }
+    }
+
+    /** Obtain only the dequeue paired with this vanilla key-loop invocation. */
+    public static TrackedClick takeConsumedTrackedClick() {
+        if (!Boolean.TRUE.equals(ATTACK_KEY_INVOCATION.get())) return null;
+        ATTACK_KEY_INVOCATION.remove(); // nested direct calls cannot inherit it
+        synchronized (TRACKED_CLICKS) {
+            ObservedConsumption observation = OBSERVED_CONSUMPTION.get();
+            OBSERVED_CONSUMPTION.remove();
+            return observation == null ? null : observation.click;
+        }
+    }
+
+    public static void finishConsumedTrackedClick(TrackedClick click) {
+        if (click == null) return;
+        synchronized (TRACKED_CLICKS) {
+            IN_FLIGHT_CLICKS.remove(click);
+        }
     }
 
     /** Cancel only this module's still-queued click, preserving other key presses. */
     public static void cancelTrackedSyntheticAttacks(Mod module) {
         synchronized (TRACKED_CLICKS) {
+            for (TrackedClick click : IN_FLIGHT_CLICKS) {
+                if (click.owner == module) click.cancelled = true;
+            }
             if (TRACKED_CLICKS.isEmpty()) return;
             KeyBinding key = Minecraft.a_w3_0_S().F();
             boolean onGameThread = AttackClickContext.isInsideClick() || Minecraft.isOnGameThread();
@@ -175,15 +287,20 @@ public class AttackKeyController {
         }
     }
 
-    /** Forget canceled presses that vanilla discarded without calling startAttack. */
-    public static void pruneCanceledTrackedClicks() {
+    /** Forget presses that vanilla discarded without calling startAttack. */
+    public static void pruneDiscardedTrackedClicks() {
         if (!Minecraft.isOnGameThread()) return;
         synchronized (TRACKED_CLICKS) {
-            if (TRACKED_CLICKS.isEmpty()) return;
+            ObservedConsumption observation = OBSERVED_CONSUMPTION.get();
+            if (TRACKED_CLICKS.isEmpty() && observation == null) return;
             KeyBinding key = Minecraft.a_w3_0_S().F();
             Object handle = key.getObject();
             boolean empty = key.V() == 0;
-            TRACKED_CLICKS.removeIf(click -> click.key != handle || empty && click.cancelled);
+            TRACKED_CLICKS.removeIf(click -> click.key != handle || empty);
+            if (observation != null && (empty || observation.click != null && observation.click.key != handle)) {
+                if (observation.click != null) IN_FLIGHT_CLICKS.remove(observation.click);
+                OBSERVED_CONSUMPTION.remove();
+            }
         }
     }
 

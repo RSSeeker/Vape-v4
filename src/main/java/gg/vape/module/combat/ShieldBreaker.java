@@ -53,6 +53,7 @@ public class ShieldBreaker extends Mod {
     private int ticksRemaining;
     private int waitTicks;
     private volatile boolean secondAttack;
+    private volatile boolean expectedTrackedClick;
 
     public ShieldBreaker() {
         super("ShieldBreaker", (int)MODULE_ID, Category.COMBAT,
@@ -114,7 +115,7 @@ public class ShieldBreaker extends Mod {
     @EventHandler(priority = EventPriority.HIGH)
     public void onTick(EventPreTick event) {
         EntityPlayerSP player = event.getThePlayer();
-        if (this.attackGate.takeRelease()) AttackKeyController.releaseAttackKey();
+        if (this.attackGate.takeRelease()) AttackKeyController.releaseTrackedAttackKey();
         if (this.state == SwapState.IDLE) return;
         if (!this.isSequenceValid(player, this.state != SwapState.WAITING_TO_SWAP_BACK)) {
             this.resetState(player, true);
@@ -147,7 +148,8 @@ public class ShieldBreaker extends Mod {
         // Legacy clients do not have the paired modern startAttack scope;
         // retain their same-target post-attack fallback instead of stalling.
         if (this.state == SwapState.IDLE
-                || ForgeVersion.MC_1_20_6.d() && !AttackClickContext.isInsideClick()
+                || ForgeVersion.MC_1_20_6.d() && (!AttackClickContext.isClickControllerAttack()
+                    || this.expectedTrackedClick && !AttackClickContext.isOwnedClick(this))
                 || event.getTarget().isNull() || event.getTarget().getObject() != this.targetObject) return;
         EntityPlayerSP player = Minecraft.thePlayer();
         if (!this.isSequenceValid(player, true)) {
@@ -156,7 +158,7 @@ public class ShieldBreaker extends Mod {
         }
         if (this.state == SwapState.REQUEST_PENDING && !this.settleAxeAttack(player)) return;
         if (this.state != SwapState.WAITING_FOR_AXE) return;
-        if (this.attackGate.takeRelease()) AttackKeyController.releaseAttackKey();
+        if (this.attackGate.takeRelease()) AttackKeyController.releaseTrackedAttackKey();
         if (!this.secondAttack && this.doubleClick.getEffectiveValue()) {
             this.secondAttack = true;
             this.queueAxeAttack(player);
@@ -207,6 +209,7 @@ public class ShieldBreaker extends Mod {
         this.targetObject = target.getObject();
         this.axeStackObject = inventory.c(selectedAxe).getObject();
         this.secondAttack = false;
+        this.expectedTrackedClick = false;
         this.waitTicks = 0;
         if (holdingAxe) {
             // Leave the original click intact; observe it before a second one.
@@ -231,8 +234,9 @@ public class ShieldBreaker extends Mod {
             return;
         }
         this.state = SwapState.REQUEST_PENDING;
+        this.expectedTrackedClick = true;
         this.waitTicks = 0;
-        AttackKeyController.releaseAttackKey();
+        AttackKeyController.releaseTrackedAttackKey();
         AttackKeyController.requestTrackedSyntheticAttack(this,
                 () -> this.attackGate.isCurrent(ticket) && this.state == SwapState.REQUEST_PENDING
                         && this.isSequenceValid(Minecraft.thePlayer(), true),
@@ -242,7 +246,7 @@ public class ShieldBreaker extends Mod {
                 pressed -> {
                     if (this.attackGate.complete(ticket, pressed)) {
                         AttackKeyController.cancelTrackedSyntheticAttacks(this);
-                        AttackKeyController.releaseAttackKey();
+                        AttackKeyController.releaseTrackedAttackKey();
                     }
                 });
         this.settleAxeAttack(player);
@@ -319,7 +323,7 @@ public class ShieldBreaker extends Mod {
     private void resetState(EntityPlayerSP player, boolean restoreSlot) {
         boolean release = this.attackGate.cancel();
         AttackKeyController.cancelTrackedSyntheticAttacks(this);
-        if (release) AttackKeyController.releaseAttackKey();
+        if (release) AttackKeyController.releaseTrackedAttackKey();
         if (restoreSlot && this.originalSlot >= 0 && player != null && player.isNotNull()
                 && player.getObject() == this.playerObject) {
             InventoryPlayer inventory = player.V$src$Lgg_vape_wrapper_impl_InventoryPlayer_$erqak6();
@@ -334,6 +338,7 @@ public class ShieldBreaker extends Mod {
         this.ticksRemaining = 0;
         this.waitTicks = 0;
         this.secondAttack = false;
+        this.expectedTrackedClick = false;
         this.state = SwapState.IDLE;
         CombatSwapCoordinator.release(this);
     }
