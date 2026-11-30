@@ -16,6 +16,7 @@ import gg.vape.ui.click.component.PanelComponent;
 import gg.vape.ui.click.component.SimpleTextLabelComponent;
 import gg.vape.ui.click.component.SpacerComponent;
 import gg.vape.ui.click.frame.PopupFrame;
+import gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle;
 import gg.vape.ui.font.FontOption;
 import gg.vape.ui.font.SmoothFontRenderer;
 import gg.vape.unmap.ModeOption;
@@ -23,6 +24,7 @@ import gg.vape.unmap.ModeSelection;
 import gg.vape.unmap.PropertyContainer;
 import gg.vape.utils.render.GuiRenderPrimitives;
 import gg.vape.utils.render.ImageRenderer;
+import gg.vape.utils.render.RenderUtils;
 import gg.vape.value.ModeValue;
 import java.awt.Color;
 import java.util.ArrayList;
@@ -90,6 +92,10 @@ implements FocusableComponent {
         SmoothFontRenderer fontRenderer = this.getFontRenderer(0.85);
         Object currentValue = this.modeValue != null ? this.modeValue.getValue() : this.selectedValue;
         String displayText = currentValue != null ? this.optionFormatter.format(this.modeValue != null ? (T)this.modeValue.getValue() : this.selectedValue) : (this.emptyText != null ? this.emptyText : "");
+        if (InevitablePanelStyle.isModuleEditor(this)) {
+            this.renderInevitableDropdown(fontRenderer, displayText);
+            return;
+        }
         if (this.showLabelPrefix && !this.label.isEmpty()) {
             String combined = this.label + " - " + displayText;
             String translatedCombined = Vape.INSTANCE.getFontSelector().W().s(combined);
@@ -133,6 +139,32 @@ implements FocusableComponent {
         ImageRenderer.drawImage(arrowColor, rightEdgeX - 5.0f * 3.0f, (float)arrowY, this.isExpanded() ? "upcollapse" : "downexpand", this.arrowSize, this.arrowSize, false);
     }
 
+    /** Two-line setting card; the popup is drawn separately and may flip above it. */
+    private void renderInevitableDropdown(SmoothFontRenderer valueFont, String value) {
+        double left = this.G$src$D$1b2f02a() + this.getHorizontalInset();
+        double top = this.n() + 2.0;
+        double width = Math.max(0.0, this.A() - this.getHorizontalInset() - 6.0);
+        double height = Math.max(0.0, this.L() - 4.0);
+        InevitablePanelStyle.control(left, top, width, height, this.w$src$Z$e457mb(), this.isExpanded());
+        String translatedValue = Vape.INSTANCE.getFontSelector().W().s(value);
+        boolean showTitle = this.showLabelPrefix && !this.label.isEmpty();
+        Color valueColor = this.disabled ? InevitablePanelStyle.SETTING_MUTED : InevitablePanelStyle.SETTING_TEXT;
+        RenderUtils.m(left + 4.0, top, Math.max(0.0, width - 17.0), height);
+        try {
+            if (showTitle) {
+                SmoothFontRenderer titleFont = this.getFontRenderer(0.7);
+                titleFont.d(Vape.INSTANCE.getFontSelector().W().s(this.label), left + 5.0, top + 2.0, InevitablePanelStyle.SETTING_MUTED);
+                valueFont.d(translatedValue, left + 5.0, top + 10.5, valueColor);
+            } else {
+                valueFont.d(translatedValue, left + 5.0, top + (height - valueFont.d(translatedValue)) / 2.0, valueColor);
+            }
+        } finally {
+            RenderUtils.T();
+        }
+        InevitablePanelStyle.chevron(left + width - 7.0, top + height / 2.0,
+                this.isExpanded(), this.disabled ? InevitablePanelStyle.DISABLED_TEXT : InevitablePanelStyle.SETTING_MUTED);
+    }
+
     @Nullable
     public PopupFrame getPopupFrame() {
         return this.popupFrame;
@@ -167,9 +199,14 @@ implements FocusableComponent {
                 ClientSettings.activeComponent = null;
                 ClientSettings.removePopup(popupFrame);
             } else {
+                boolean inevitable = InevitablePanelStyle.isModuleEditorOwner(this);
                 this.optionsPanel.removeMarkedChildren();
                 this.optionsPanel.setExplicitWidth(this.A() - this.getHorizontalInset() - 8.0 + 2.0);
-                this.optionsPanel.setCornerRadius(3.0f);
+                this.optionsPanel.setCornerRadius(inevitable ? 4.0f : 3.0f);
+                this.optionsPanel.setShowDisabledOverlay(inevitable);
+                this.optionsPanel.setDisabledOverlayColor(inevitable ? InevitablePanelStyle.BLACK : DropdownSelectComponent.J.R);
+                this.optionsPanel.setOutlineColor(inevitable ? InevitablePanelStyle.BORDER : null);
+                Object currentValue = this.modeValue != null ? this.modeValue.getValue() : this.selectedValue;
                 for (Map.Entry<String, List<T>> entry : this.optionsByGroup.entrySet()) {
                     String groupName = entry.getKey();
                     List<T> options = entry.getValue();
@@ -187,6 +224,7 @@ implements FocusableComponent {
                     for (T option : options) {
                         String optionText = this.optionFormatter.format(option);
                         DropdownSelectOptionComponent optionComponent = new DropdownSelectOptionComponent(optionText, 0.85);
+                        optionComponent.setSelected(java.util.Objects.equals(currentValue, option));
                         if (option instanceof DescribedOption) {
                             DescribedOption describedOption = (DescribedOption)option;
                             optionComponent.w(describedOption.getDescription());
@@ -201,7 +239,7 @@ implements FocusableComponent {
                             optionComponent.setShowBetaBadge(modeOption.getProperty(PropertyContainer.BETA_BADGE));
                         }
                         optionComponent.o(this.optionsPanel.A() - 1.0);
-                        optionComponent.Y(12.0);
+                        optionComponent.Y(inevitable ? 15.0 : 12.0);
                         optionComponent.setClickListener(() -> this.selectOption(option));
                         this.optionsPanel.h(optionComponent, "wrap");
                     }
@@ -260,7 +298,7 @@ implements FocusableComponent {
         PopupFrame popupFrame = this.popupFrame;
         if (popupFrame != null) {
             double x = this.G$src$D$1b2f02a() + this.getHorizontalInset();
-            double y = this.n() + 17.0;
+            double y = this.n() + (InevitablePanelStyle.isModuleEditorOwner(this) ? this.L() - 3.0 : 17.0);
             if (gg.vape.ui.click.frame.impl.inevitable.InevitableFrameStack.isPanelOrPopup(
                     this.L$src$Lgg_vape_ui_click_frame_Frame_$1djx6sa())) {
                 double scale = Vape.INSTANCE.getClientSettings().getGuiScaleFactor();
@@ -350,7 +388,7 @@ implements FocusableComponent {
 
     @Override
     public double C() {
-        return 20.0;
+        return InevitablePanelStyle.isModuleEditorOwner(this) ? 27.0 : 20.0;
     }
 
     @Override

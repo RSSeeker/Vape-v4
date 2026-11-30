@@ -8,6 +8,7 @@ import gg.vape.ui.click.MouseButton;
 import gg.vape.ui.click.animation.DoubleAnimation;
 import gg.vape.ui.click.component.value.NumberSliderInputHandle;
 import gg.vape.ui.click.component.value.SliderComponentBase;
+import gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle;
 import gg.vape.ui.font.SmoothFontRenderer;
 import gg.vape.utils.render.GuiRenderPrimitives;
 import gg.vape.utils.render.RenderUtils;
@@ -183,10 +184,19 @@ extends SliderComponentBase {
         double handleSize = this.handleHoverAnimation.getInterpolatedValue();
         double trackCenterY = this.n() + 12.5 + labelHeight;
         double handleCenterX = this.G$src$D$1b2f02a() + this.handlePositionAnimation.getInterpolatedValue();
-        fontRenderer.d(this.getLabel(), this.G$src$D$1b2f02a() + this.getHorizontalInset(), this.n() + 5.0, this.labelColor);
+        boolean inevitable = InevitablePanelStyle.isModuleEditor(this);
+        fontRenderer.d(this.getLabel(), this.G$src$D$1b2f02a() + this.getHorizontalInset(), this.n() + 5.0,
+                inevitable ? InevitablePanelStyle.SETTING_TEXT : this.labelColor);
         this.inputHandle.K(this.G$src$D$1b2f02a() + this.A() - 5.0 - this.inputHandle.A());
         this.inputHandle.S(this.n() + 5.0);
         this.handleBounds = this.createHandleBounds(handleCenterX, trackCenterY + 0.5, this.handleHoverAnimation.getEndValue() / 2.0);
+        if (inevitable) {
+            double left = this.G$src$D$1b2f02a() + this.getHorizontalInset();
+            InevitablePanelStyle.slider(left, this.G$src$D$1b2f02a() + this.A() - 5.0,
+                    trackCenterY + 0.5, left, handleCenterX);
+            InevitablePanelStyle.sliderHandle(handleCenterX, trackCenterY + 0.5, handleSize);
+            return;
+        }
         double filledTrackWidth = this.handleBounds.o() - this.G$src$D$1b2f02a() - this.getHorizontalInset();
         double remainingTrackWidth = this.G$src$D$1b2f02a() + this.A() - this.handleBounds.o() - 5.0;
         double trackY = trackCenterY + 0.5 - 1.0;

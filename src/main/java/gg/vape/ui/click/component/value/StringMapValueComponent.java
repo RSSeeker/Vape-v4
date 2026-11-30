@@ -11,6 +11,7 @@ import gg.vape.ui.click.component.value.StringMapEntryRemoveHandler;
 import gg.vape.ui.click.component.value.StringMapKeyInputComponent;
 import gg.vape.ui.click.component.value.StringMapValueInputComponent;
 import gg.vape.ui.click.frame.Frame;
+import gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle;
 import gg.vape.utils.render.GuiRenderPrimitives;
 import gg.vape.value.StringMapValue;
 import java.awt.Color;
@@ -96,7 +97,11 @@ extends GuiComponent {
         // Profiles and other editors mutate the same map in place. Compare a
         // snapshot, not the map identity, so this view follows those changes.
         if (this.refreshPending || !this.snapshotEntries().equals(this.renderedEntries)) this.refreshEntries();
-        GuiRenderPrimitives.d(this.G$src$D$1b2f02a() + 2.0, this.n() + 2.0, this.A() - 4.0, this.L() - 4.0, StringMapValueComponent.J.r);
+        if (InevitablePanelStyle.isModuleEditor(this)) {
+            this.onDisable();
+        } else {
+            GuiRenderPrimitives.d(this.G$src$D$1b2f02a() + 2.0, this.n() + 2.0, this.A() - 4.0, this.L() - 4.0, StringMapValueComponent.J.r);
+        }
         GuiRenderPrimitives.d(this.G$src$D$1b2f02a() + this.A() / 2.0, this.n() + 28.0, 5.0, 1.0f, StringMapValueComponent.J.l);
         this.titleLabel.K(this.G$src$D$1b2f02a() + 2.0);
         this.titleLabel.S(this.n() + 2.0);

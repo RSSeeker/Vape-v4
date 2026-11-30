@@ -2,6 +2,7 @@ package gg.vape.ui.click.component.value;
 
 import gg.vape.input.KeyboardInput;
 import gg.vape.ui.click.component.TextInputComponentBase;
+import gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle;
 import gg.vape.ui.font.FontOption;
 import gg.vape.ui.font.SmoothFontRenderer;
 import gg.vape.utils.render.GuiRenderPrimitives;
@@ -64,10 +65,17 @@ extends TextInputComponentBase {
         double textX = inputX + 5.0;
         double inputY = this.n() + 10.0;
         double inputHeight = 14.0;
-        GuiRenderPrimitives.d(inputX, inputY, this.getComponentWidth() - 10.0, inputHeight, this.borderAnimation.getInterpolatedColor());
-        GuiRenderPrimitives.d(inputX + 0.5, inputY + 0.5, this.getComponentWidth() - 10.0 - 1.0, inputHeight - 1.0, StringValueTextInputComponent.J.m);
+        boolean inevitable = InevitablePanelStyle.isModuleEditor(this);
+        if (inevitable) {
+            InevitablePanelStyle.control(inputX, inputY, this.getComponentWidth() - 10.0, inputHeight,
+                    this.w$src$Z$e457mb(), this.isFocused());
+        } else {
+            GuiRenderPrimitives.d(inputX, inputY, this.getComponentWidth() - 10.0, inputHeight, this.borderAnimation.getInterpolatedColor());
+            GuiRenderPrimitives.d(inputX + 0.5, inputY + 0.5, this.getComponentWidth() - 10.0 - 1.0, inputHeight - 1.0, StringValueTextInputComponent.J.m);
+        }
         SmoothFontRenderer labelRenderer = this.getFontRenderer(0.8);
-        labelRenderer.d(this.stringValue.getName(), inputX, this.n() + 2.0, StringValueTextInputComponent.J.A);
+        labelRenderer.d(this.stringValue.getName(), inputX, this.n() + 2.0,
+                inevitable ? InevitablePanelStyle.SETTING_MUTED : StringValueTextInputComponent.J.A);
         SmoothFontRenderer inputRenderer = this.getFontRenderer(0.9);
         double placeholderHeight = inputRenderer.d(this.getPlaceholderText());
         double textY = inputY + inputHeight / 2.0 - placeholderHeight / 2.0;
@@ -84,39 +92,41 @@ extends TextInputComponentBase {
         boolean previousTranslation = FontOption.isTranslationDisabled();
         if (!showingPrompt) FontOption.setTranslationDisabled(true);
         try {
-        boolean clipped = (overflowAmount = inputRenderer.N(this.getText()) - this.getAvailableTextWidth()) > 0.0;
-        double horizontalOffset = 0.0;
-        if (clipped) {
-            RenderUtils.m(inputX + 3.0, this.n() + 2.5, this.getComponentWidth() - 14.0, this.L() - 5.0);
-            horizontalOffset = -overflowAmount;
-        }
-        if (this.cursorPosition > displayText.length()) {
-            this.cursorPosition = displayText.length();
-        }
-        if (this.cursorPosition < 0) {
-            this.cursorPosition = 0;
-        }
-        if ((leftEdgeCorrection = textX - (cursorX = textX + (cursorTextWidth = inputRenderer.N(displayText.substring(0, this.cursorPosition))) + horizontalOffset)) > 0.0) {
-            horizontalOffset += leftEdgeCorrection;
-            cursorX += leftEdgeCorrection;
-        }
-        // Script/user text is data, not a translation key.
-        inputRenderer.d(displayText, textX + horizontalOffset, textY, StringValueTextInputComponent.J.Z);
-        if (clipped) {
-            RenderUtils.T();
-        }
-        if (focused) {
-            if (this.cursorPosition > displayText.length()) {
-                this.cursorPosition = displayText.length();
+            boolean clipped = (overflowAmount = inputRenderer.N(this.getText()) - this.getAvailableTextWidth()) > 0.0;
+            double horizontalOffset = 0.0;
+            if (clipped) {
+                RenderUtils.m(inputX + 3.0, this.n() + 2.5, this.getComponentWidth() - 14.0, this.L() - 5.0);
+                horizontalOffset = -overflowAmount;
             }
-            if (this.cursorPosition < 0) {
-                this.cursorPosition = 0;
+            try {
+                if (this.cursorPosition > displayText.length()) {
+                    this.cursorPosition = displayText.length();
+                }
+                if (this.cursorPosition < 0) {
+                    this.cursorPosition = 0;
+                }
+                if ((leftEdgeCorrection = textX - (cursorX = textX + (cursorTextWidth = inputRenderer.N(displayText.substring(0, this.cursorPosition))) + horizontalOffset)) > 0.0) {
+                    horizontalOffset += leftEdgeCorrection;
+                    cursorX += leftEdgeCorrection;
+                }
+                // Script/user text is data, not a translation key.
+                inputRenderer.d(displayText, textX + horizontalOffset, textY,
+                        inevitable ? InevitablePanelStyle.SETTING_TEXT : StringValueTextInputComponent.J.Z);
+            } finally {
+                if (clipped) RenderUtils.T();
             }
-            this.renderCaret(this.getFontRenderer(1.2), cursorX, textY - 1.0);
-        }
-        if (focused && KeyboardInput.isKeyDown(8) && this.getBackspaceRepeatTimer().hasTimeElapsed(100L)) {
-            this.getBackspaceRepeatTimer().reset();
-        }
+            if (focused) {
+                if (this.cursorPosition > displayText.length()) {
+                    this.cursorPosition = displayText.length();
+                }
+                if (this.cursorPosition < 0) {
+                    this.cursorPosition = 0;
+                }
+                this.renderCaret(this.getFontRenderer(1.2), cursorX, textY - 1.0);
+            }
+            if (focused && KeyboardInput.isKeyDown(8) && this.getBackspaceRepeatTimer().hasTimeElapsed(100L)) {
+                this.getBackspaceRepeatTimer().reset();
+            }
         } finally {
             FontOption.setTranslationDisabled(previousTranslation);
         }

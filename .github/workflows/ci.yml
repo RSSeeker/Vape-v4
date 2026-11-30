@@ -160,6 +160,21 @@ jobs:
         shell: pwsh
         run: .\gradlew.bat clean build verifyInjectionPayload -PtargetRelease=8 -PnoObfuscation --stacktrace
 
+      # Exercise the packaged production components without Minecraft or a GL context.
+      - name: Test search and settings components from the Java payload
+        shell: pwsh
+        run: |
+          $payload = @(Get-ChildItem -Path 'build/libs' -Filter '*-injection.jar' -File)
+          if ($payload.Count -ne 1) { throw 'Expected one Java injection payload.' }
+          $classes = Join-Path $env:RUNNER_TEMP 'inevitable-search-component-tests'
+          New-Item -ItemType Directory -Force -Path $classes | Out-Null
+          & javac --release 8 -encoding UTF-8 -cp $payload[0].FullName -d $classes tools/tests/InevitableSearchComponentsTest.java
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & java -cp "$classes;$($payload[0].FullName)" InevitableSearchComponentsTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & python -B -X utf8 tools/tests/run_inevitable_settings_components_tests.py --classpath $payload[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Test script reload and profile values (headless)
         shell: pwsh
         run: |

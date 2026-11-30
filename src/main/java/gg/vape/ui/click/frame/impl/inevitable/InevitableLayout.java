@@ -7,6 +7,9 @@ public final class InevitableLayout {
     public static final double PANEL_WIDTH = 110.0;
     public static final double GAP = 8.0;
     public static final double MARGIN = 12.0;
+    public static final double SEARCH_WIDTH = 150.0;
+    public static final double SEARCH_HEIGHT = 22.0;
+    public static final double SEARCH_TOP = 5.0;
 
     private InevitableLayout() {}
 
@@ -14,6 +17,14 @@ public final class InevitableLayout {
         return count * PANEL_WIDTH + Math.max(0, count - 1) * GAP;
     }
     public static double contentWidth() { return rowWidth(Math.min(PANEL_COLUMNS, PANEL_COUNT)); }
+
+    /** Default position of the compact search bar above the panel grid. */
+    public static double searchX(double viewportWidth) {
+        return Math.max(0.0, viewportWidth - SEARCH_WIDTH - MARGIN);
+    }
+    public static double searchY(double viewportHeight) {
+        return Math.max(0.0, Math.min(SEARCH_TOP, viewportHeight - SEARCH_HEIGHT));
+    }
 
     /** Minecraft's UI coordinates are half the framebuffer size. */
     public static double fitScale(double configuredScale, int framebufferWidth) {

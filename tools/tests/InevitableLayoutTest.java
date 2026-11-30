@@ -32,6 +32,15 @@ public final class InevitableLayoutTest {
                 check(fitted > 0 && fitted <= configured, "fit only reduces the scale");
                 double viewportWidth = width / (2.0 * fitted);
                 double viewportHeight = height / (2.0 * fitted);
+                double searchX = InevitableLayout.searchX(viewportWidth);
+                double searchY = InevitableLayout.searchY(viewportHeight);
+                check(searchX >= 0.0 && searchX + InevitableLayout.SEARCH_WIDTH <= viewportWidth,
+                        "search bar fits horizontally");
+                check(searchY >= 0.0 && searchY + InevitableLayout.SEARCH_HEIGHT <= viewportHeight,
+                        "search bar fits vertically");
+                check(searchY + InevitableLayout.SEARCH_HEIGHT <= InevitableLayout.panelY(viewportHeight, 0),
+                        "default search does not cover the first row of panels");
+                check(searchX >= 12.0 + 79.74, "search does not cover the wordmark");
                 for (int i = 0; i < InevitableLayout.PANEL_COUNT; i++) {
                     double x = InevitableLayout.panelX(viewportWidth, i);
                     double y = InevitableLayout.panelY(viewportHeight, i);
@@ -54,6 +63,11 @@ public final class InevitableLayoutTest {
                         "shorter second row is centered");
             }
         }
+        near(638.0, InevitableLayout.searchX(800), "search anchors to the right margin");
+        near(0.0, InevitableLayout.searchX(100), "narrow search x is clamped");
+        near(5.0, InevitableLayout.searchY(300), "search top margin");
+        near(3.0, InevitableLayout.searchY(25), "short viewport clamps the search vertically");
+        near(0.0, InevitableLayout.searchY(10), "very short viewport cannot produce a negative position");
         near(0.0, InevitableLayout.clampX(-10, 800), "left clamp");
         near(690.0, InevitableLayout.clampX(999, 800), "right clamp");
         near(0.0, InevitableLayout.clampY(-10, 300), "top clamp");

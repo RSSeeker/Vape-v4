@@ -9,6 +9,7 @@ import gg.vape.ui.click.component.value.EntityTargetFilterQuickToggleComponent;
 import gg.vape.ui.click.frame.Frame;
 import gg.vape.ui.click.frame.FrameStackManager;
 import gg.vape.ui.click.frame.FrameValueDropdownLayer;
+import gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle;
 import gg.vape.ui.click.frame.impl.main.ClickGuiMainFrame;
 import gg.vape.ui.click.frame.impl.main.ClickGuiModulesSidecarPanel;
 import gg.vape.ui.click.frame.impl.main.ClickGuiOverlayPlacement;
@@ -70,13 +71,20 @@ extends AbstractListValueComponent {
         }
         SmoothFontRenderer primaryFontRenderer = this.getFontRenderer(0.9);
         SmoothFontRenderer secondaryFontRenderer = this.getFontRenderer(0.75);
+        boolean inevitable = InevitablePanelStyle.isModuleEditor(this);
         Color backgroundColor = EntityTargetFilterComponent.J.i;
-        Color primaryTextColor = this.isHovered() ? EntityTargetFilterComponent.J.A : (this.isExpanded() ? EntityTargetFilterComponent.J.A : EntityTargetFilterComponent.J.Z);
+        Color primaryTextColor = inevitable ? InevitablePanelStyle.SETTING_TEXT
+                : (this.isHovered() ? EntityTargetFilterComponent.J.A : (this.isExpanded() ? EntityTargetFilterComponent.J.A : EntityTargetFilterComponent.J.Z));
         double titleHeight = primaryFontRenderer.d("Targets");
         double primaryTextY = this.n() + this.L() / 2.0 - titleHeight / 2.0 - 2.5 - 2.0;
         double secondaryTextY = primaryTextY + 7.5 + 1.0;
-        GuiRenderPrimitives.d(this.G$src$D$1b2f02a() + 5.0, this.n() + 2.5, this.A() - 10.0, this.L() - 5.0, this.isExpanded() ? J.z() : this.getHoverAnimation().getInterpolatedColor());
-        GuiRenderPrimitives.d(this.G$src$D$1b2f02a() + 5.0 + 0.5, this.n() + 2.5 + 0.5, this.A() - 10.0 - 1.0, this.L() - 5.0 - 1.0, backgroundColor);
+        if (inevitable) {
+            InevitablePanelStyle.control(this.G$src$D$1b2f02a() + 5.0, this.n() + 2.5,
+                    this.A() - 10.0, this.L() - 5.0, this.isHovered(), this.isExpanded());
+        } else {
+            GuiRenderPrimitives.d(this.G$src$D$1b2f02a() + 5.0, this.n() + 2.5, this.A() - 10.0, this.L() - 5.0, this.isExpanded() ? J.z() : this.getHoverAnimation().getInterpolatedColor());
+            GuiRenderPrimitives.d(this.G$src$D$1b2f02a() + 5.0 + 0.5, this.n() + 2.5 + 0.5, this.A() - 10.0 - 1.0, this.L() - 5.0 - 1.0, backgroundColor);
+        }
         double textX = this.G$src$D$1b2f02a() + 10.0 - 2.0;
         String targetSummary = Vape.INSTANCE.getFontSelector().W().s("Target") + ": ";
         if (this.targetFilterValue.getPlayersValue().getEffectiveValue().booleanValue()) {
@@ -108,7 +116,9 @@ extends AbstractListValueComponent {
             ignoredTargets.append(Vape.INSTANCE.getFontSelector().W().s("behind walls")).append(", ");
         }
         String ignoredTargetSummary = ignoredTargets.length() < 1 ? Vape.INSTANCE.getFontSelector().W().s("none") : ignoredTargets.substring(0, ignoredTargets.length() - 2);
-        secondaryFontRenderer.d(Vape.INSTANCE.getFontSelector().W().s("Ignore") + " " + ignoredTargetSummary, this.G$src$D$1b2f02a() + 10.0 - 2.0, secondaryTextY, EntityTargetFilterComponent.J.Z);
+        secondaryFontRenderer.d(Vape.INSTANCE.getFontSelector().W().s("Ignore") + " " + ignoredTargetSummary,
+                this.G$src$D$1b2f02a() + 10.0 - 2.0, secondaryTextY,
+                inevitable ? InevitablePanelStyle.SETTING_MUTED : EntityTargetFilterComponent.J.Z);
     }
 
     private void openEditor() {

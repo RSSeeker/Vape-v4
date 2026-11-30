@@ -10,6 +10,7 @@ import gg.vape.ui.click.animation.DoubleAnimation;
 import gg.vape.ui.click.component.value.RandomRangeSliderInputHandle;
 import gg.vape.ui.click.component.value.RangeEndpoint;
 import gg.vape.ui.click.component.value.SliderComponentBase;
+import gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle;
 import gg.vape.ui.font.SmoothFontRenderer;
 import gg.vape.utils.render.GuiRenderPrimitives;
 import gg.vape.utils.render.ImageRenderer;
@@ -286,6 +287,15 @@ extends SliderComponentBase {
         this.minimumHandleBounds.A(this.minimumHandleBounds.e() / 2.0);
         this.maximumHandleBounds.A(this.maximumHandleBounds.e() / 2.0);
         this.maximumHandleBounds.M(this.maximumHandleBounds.o() + this.maximumHandleBounds.e());
+        if (InevitablePanelStyle.isModuleEditor(this)) {
+            double minimumX = this.minimumHandleBounds.o() + this.minimumHandleBounds.e();
+            double maximumX = this.maximumHandleBounds.o() + this.maximumHandleBounds.e();
+            InevitablePanelStyle.slider(this.G$src$D$1b2f02a() + this.getHorizontalInset(),
+                    this.G$src$D$1b2f02a() + this.A() - 5.0, trackCenterY + 0.5, minimumX, maximumX);
+            InevitablePanelStyle.sliderHandle(minimumX, trackCenterY + 0.5, this.minimumHandleHoverAnimation.getInterpolatedValue());
+            InevitablePanelStyle.sliderHandle(maximumX, trackCenterY + 0.5, this.maximumHandleHoverAnimation.getInterpolatedValue());
+            return;
+        }
         double trackBeforeMinimumWidth = this.minimumHandleBounds.o() - this.G$src$D$1b2f02a() - this.getHorizontalInset();
         double selectedTrackWidth = this.maximumHandleBounds.o() - this.minimumHandleBounds.o();
         double trackAfterMaximumWidth = this.G$src$D$1b2f02a() + this.A() - this.maximumHandleBounds.o() - 5.0;
@@ -354,7 +364,8 @@ extends SliderComponentBase {
         double lineY = this.n() + 5.0;
         for (String labelLine : labelLines) {
             double lineHeight = fontRenderer.d(labelLine);
-            fontRenderer.d(labelLine, this.G$src$D$1b2f02a() + this.getHorizontalInset(), lineY, this.labelColor);
+            fontRenderer.d(labelLine, this.G$src$D$1b2f02a() + this.getHorizontalInset(), lineY,
+                    InevitablePanelStyle.isModuleEditor(this) ? InevitablePanelStyle.SETTING_TEXT : this.labelColor);
             lineY += lineHeight;
             accumulatedLabelHeight += lineHeight;
         }

@@ -436,6 +436,11 @@ implements GuiComponentContract {
         if (!this.isShowDisabledOverlay()) {
             return;
         }
+        if (gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle.isModuleValueRow(this)) {
+            gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle.valueRow(this.G$src$D$1b2f02a(), this.n(),
+                    this.A(), this.getComponentHeight(), this.getDisabledOverlayColor());
+            return;
+        }
         GuiRenderPrimitives.C(this.G$src$D$1b2f02a(), this.n(), this.A(), this.getComponentHeight(), this.getDisabledOverlayColor());
     }
 

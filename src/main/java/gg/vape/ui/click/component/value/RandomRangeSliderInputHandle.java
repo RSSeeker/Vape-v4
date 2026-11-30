@@ -4,6 +4,7 @@ import gg.vape.module.none.ClientSettings;
 import gg.vape.ui.click.component.value.RandomRangeSliderComponent;
 import gg.vape.ui.click.component.value.RangeEndpoint;
 import gg.vape.ui.click.component.value.SliderInputHandle;
+import gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle;
 import gg.vape.ui.font.SmoothFontRenderer;
 import gg.vape.utils.render.GuiRenderPrimitives;
 
@@ -26,7 +27,8 @@ extends SliderInputHandle {
     public void H() {
         SmoothFontRenderer fontRenderer = this.getFontRenderer(0.75);
         String displayText = this.isEditing() ? this.getText() : this.getFormattedEndpointValue();
-        fontRenderer.d(displayText, this.G$src$D$1b2f02a() + (this.getAvailableTextWidth() - fontRenderer.N(displayText)), this.n(), RandomRangeSliderInputHandle.J.Z);
+        fontRenderer.d(displayText, this.G$src$D$1b2f02a() + (this.getAvailableTextWidth() - fontRenderer.N(displayText)), this.n(),
+                InevitablePanelStyle.isModuleEditor(this) ? InevitablePanelStyle.SETTING_TEXT : RandomRangeSliderInputHandle.J.Z);
         if (this.isFocused()) {
             this.cursorPosition = displayText.length();
             this.renderCaret(fontRenderer, this.G$src$D$1b2f02a() + this.getAvailableTextWidth(), this.n());

@@ -10,6 +10,7 @@ import gg.vape.ui.click.component.value.ValueComponentMode;
 import gg.vape.ui.click.frame.AnchoredPopupFrame;
 import gg.vape.ui.click.frame.Frame;
 import gg.vape.ui.click.frame.FrameStackManager;
+import gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle;
 import gg.vape.ui.click.frame.impl.main.ClickGuiMainFrame;
 import gg.vape.ui.click.frame.impl.main.ClickGuiModulesSidecarPanel;
 import gg.vape.ui.click.frame.impl.main.ClickGuiOverlayPlacement;
@@ -43,24 +44,31 @@ extends AbstractListValueComponent {
         this.onDisable();
         SmoothFontRenderer titleFont = this.getFontRenderer(0.9);
         SmoothFontRenderer summaryFont = this.getFontRenderer(0.75);
+        boolean inevitable = InevitablePanelStyle.isModuleEditor(this);
         Color panelColor = ListValueComponent.J.i;
-        Color primaryColor = this.isHovered() ? ListValueComponent.J.A : (this.isExpanded() ? ListValueComponent.J.A : ListValueComponent.J.Z);
-        Color secondaryColor = ListValueComponent.J.h;
+        Color primaryColor = inevitable ? InevitablePanelStyle.SETTING_TEXT
+                : (this.isHovered() ? ListValueComponent.J.A : (this.isExpanded() ? ListValueComponent.J.A : ListValueComponent.J.Z));
+        Color secondaryColor = inevitable ? InevitablePanelStyle.SETTING_MUTED : ListValueComponent.J.h;
         float iconY = (float)(this.n() + this.L() / 2.0) - 3.0f;
         double titleHeight = titleFont.d(this.listValue.getName());
         double titleY = this.n() + this.L() / 2.0 - titleHeight / 2.0 - 2.5;
         double summaryY = titleY + 7.5;
-        GuiRenderPrimitives.d(this.G$src$D$1b2f02a() + 5.0, this.n() + 2.5, this.A() - 10.0, this.L() - 5.0, this.isExpanded() ? J.z() : this.getHoverAnimation().getInterpolatedColor());
-        GuiRenderPrimitives.d(this.G$src$D$1b2f02a() + 5.0 + 0.5, this.n() + 2.5 + 0.5, this.A() - 10.0 - 1.0, this.L() - 5.0 - 1.0, panelColor);
+        if (inevitable) {
+            InevitablePanelStyle.control(this.G$src$D$1b2f02a() + 5.0, this.n() + 2.5,
+                    this.A() - 10.0, this.L() - 5.0, this.isHovered(), this.isExpanded());
+        } else {
+            GuiRenderPrimitives.d(this.G$src$D$1b2f02a() + 5.0, this.n() + 2.5, this.A() - 10.0, this.L() - 5.0, this.isExpanded() ? J.z() : this.getHoverAnimation().getInterpolatedColor());
+            GuiRenderPrimitives.d(this.G$src$D$1b2f02a() + 5.0 + 0.5, this.n() + 2.5 + 0.5, this.A() - 10.0 - 1.0, this.L() - 5.0 - 1.0, panelColor);
+        }
         titleFont.d(this.displayTitle, this.G$src$D$1b2f02a() + 15.0 + 8.0, titleY, primaryColor);
         titleFont.d("" + this.getEntryCount(), this.G$src$D$1b2f02a() + this.A() - 10.0 - titleFont.N("10"), titleY, primaryColor);
         summaryFont.d(this.buildEntrySummary(summaryFont, this.A() - 35.0), this.G$src$D$1b2f02a() + 15.0 + 8.0, summaryY, secondaryColor);
         if (this.blockedList) {
             ImageRenderer.drawImage(primaryColor, (float)this.G$src$D$1b2f02a() + 10.0f + 0.5f, iconY, "newblockedlist", 6.0f, 6.0f, false);
-            ImageRenderer.drawImage(ListValueComponent.J.d, (float)this.G$src$D$1b2f02a() + 10.0f - 0.5f, iconY, "newblocked", 6.0f, 6.0f, false);
+            ImageRenderer.drawImage(inevitable ? InevitablePanelStyle.SETTING_MUTED : ListValueComponent.J.d, (float)this.G$src$D$1b2f02a() + 10.0f - 0.5f, iconY, "newblocked", 6.0f, 6.0f, false);
         } else {
             ImageRenderer.drawImage(primaryColor, (float)this.G$src$D$1b2f02a() + 10.0f + 0.5f, iconY, "newallowedlist", 6.0f, 6.0f, false);
-            ImageRenderer.drawImage(ListValueComponent.J.B, (float)this.G$src$D$1b2f02a() + 10.0f + 0.5f, iconY, "newallowed", 6.0f, 6.0f, false);
+            ImageRenderer.drawImage(inevitable ? InevitablePanelStyle.SETTING_MUTED : ListValueComponent.J.B, (float)this.G$src$D$1b2f02a() + 10.0f + 0.5f, iconY, "newallowed", 6.0f, 6.0f, false);
         }
     }
 

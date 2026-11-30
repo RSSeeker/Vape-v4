@@ -164,6 +164,7 @@ extends Mod {
     private String inevitableQuery = "";
     private boolean inevitableFavoritesOnly;
     private boolean inevitableFavoriteEditor;
+    private boolean pendingDefaultInevitableSearch;
     private boolean previousVisibilityEditMode;
     private Frame inevitableTool;
     private InevitableToolChromeFrame inevitableToolChrome;
@@ -296,11 +297,11 @@ extends Mod {
             Minecraft.R();
             this.savedChatKeyState = Minecraft.gameSettings().m$src$Z$1s8ei5l();
             Minecraft.gameSettings().P(false);
-            this.inputEnabled = false;
+            this.setInputEnabled(false);
         } else {
             Minecraft.gameSettings().P(this.savedChatKeyState);
             Vape.debugLog((String)"Gui Closed 2");
-            this.inputEnabled = true;
+            this.setInputEnabled(true);
         }
     }
 
@@ -411,7 +412,9 @@ extends Mod {
     public JsonArray serializeFrameStates() {
         JsonArray jsonArray = new JsonArray();
         for (Frame frame : ClientSettings.getAllFrames()) {
-            if (frame.getName().startsWith("sidecar_") || InevitableFrameStack.isUnpositionedPanel(frame)) continue;
+            // Search is a transient control, not a saved HUD/frame setting.
+            if (frame instanceof InevitableSearchFrame || frame.getName().startsWith("sidecar_")
+                    || InevitableFrameStack.isUnpositionedPanel(frame)) continue;
             jsonArray.add((JsonElement)frame.Z());
         }
         return jsonArray;
@@ -506,7 +509,10 @@ extends Mod {
                 JsonElement jsonElement = jsonArray.get(i);
                 if (!jsonElement.isJsonObject() || jsonElement.isJsonNull() || (jsonObject = jsonElement.getAsJsonObject()).get("title") == null || jsonObject.get("title").isJsonNull()) continue;
                 for (Frame frame : ClientSettings.getAllFrames()) {
-                    if (!frame.getName().equals(jsonObject.get("title").getAsString())) continue;
+                    // Older profiles may contain a search-frame entry. Loading it
+                    // must not hide an open search or restore it as a pinned HUD.
+                    if (frame instanceof InevitableSearchFrame
+                            || !frame.getName().equals(jsonObject.get("title").getAsString())) continue;
                     frame.t(jsonObject);
                     // 1.16.5+ 的后视镜覆盖层由 OnlinePlayerPreviewComponent 渲染，这里保存的帧状态
                     // 在该版本段会显示成一块黑底占位图，直接隐藏。
@@ -818,6 +824,7 @@ extends Mod {
             gridX += frame.A() + 2.0;
         }
         framesInitialized = true;
+        if (INSTANCE != null) INSTANCE.showDefaultInevitableSearchIfReady();
     }
 
     @EventHandler
@@ -978,6 +985,7 @@ extends Mod {
     }
 
     public void onDisable() {
+        this.pendingDefaultInevitableSearch = false;
         if (this.activeStack != null) {
             for (Frame frame : new ArrayList<Frame>(this.activeStack.Y())) BindableInputComponent.cancelCapturesInTree(frame);
         }
@@ -1123,6 +1131,26 @@ extends Mod {
         }
     }
 
+    private void showInevitableSearch(InevitableSearchFrame search) {
+        // Refocusing an already-open search should not undo a user's drag.
+        if (!search.V$src$Z$1xhop3l() || !inevitableStack.Y().contains(search)) {
+            search.positionOnOpen();
+        }
+        search.t(true, false);
+        inevitableStack.q(search);
+        inevitableStack.v(search);
+    }
+
+    /** Wait for the main stack and its frames without interrupting another view or input. */
+    private void showDefaultInevitableSearchIfReady() {
+        if (!this.pendingDefaultInevitableSearch || this.inputEnabled
+                || this.activeStack != inevitableStack || this.inevitableTool != null) return;
+        InevitableSearchFrame search = ClientSettings.getFrame(InevitableSearchFrame.class);
+        if (search == null) return;
+        this.showInevitableSearch(search);
+        this.pendingDefaultInevitableSearch = false;
+    }
+
     public void openInevitableSearch() {
         if (this.activeStack != inevitableStack) this.switchFrameStack(inevitableStack);
         this.closeInevitableTool();
@@ -1134,16 +1162,13 @@ extends Mod {
         }
         // Repeated Ctrl-F refocuses the existing query. Closing the search
         // explicitly is what clears it.
-        double scale = Vape.INSTANCE.getClientSettings().getGuiScaleFactor();
-        double width = scale > 0.0 ? Minecraft.J() / (2.0 * scale) : 110.0;
-        search.M(Math.max(0.0, width - 122.0), 5.0);
-        search.t(true, false);
-        inevitableStack.q(search);
-        inevitableStack.v(search);
+        this.pendingDefaultInevitableSearch = false;
+        this.showInevitableSearch(search);
         search.focus();
     }
 
     public void closeInevitableSearch() {
+        this.pendingDefaultInevitableSearch = false;
         InevitableSearchFrame search = ClientSettings.getFrame(InevitableSearchFrame.class);
         if (search != null) {
             inevitableStack.closePanelPopups(search);
@@ -1219,6 +1244,7 @@ extends Mod {
             this.refreshInevitableFilter();
         }
         activeComponent = null;
+        this.showDefaultInevitableSearchIfReady();
     }
 
     public void openInevitableModule(Mod module) {
@@ -1302,10 +1328,17 @@ extends Mod {
             if (!frame.n$src$Z$1fa61uz()) continue;
             frame.b$src$V$1f3kin7();
         }
+        this.showDefaultInevitableSearchIfReady();
     }
 
     public void setInputEnabled(boolean inputEnabled) {
+        boolean opening = this.inputEnabled && !inputEnabled;
         this.inputEnabled = inputEnabled;
+        if (inputEnabled) this.pendingDefaultInevitableSearch = false;
+        else if (opening) {
+            this.pendingDefaultInevitableSearch = true;
+            this.showDefaultInevitableSearchIfReady();
+        }
     }
 
     public FrameStackManager getActiveStack() {

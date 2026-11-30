@@ -11,6 +11,7 @@ import gg.vape.ui.click.component.value.BooleanStateAdapter;
 import gg.vape.ui.click.component.value.BooleanToggleComponentClickMouseListener;
 import gg.vape.ui.click.component.value.CompactListValueComponent;
 import gg.vape.ui.click.frame.FrameComponent;
+import gg.vape.ui.click.frame.impl.inevitable.InevitablePanelStyle;
 import gg.vape.ui.click.frame.impl.main.ClickGuiMainFrame;
 import gg.vape.ui.font.SmoothFontRenderer;
 import gg.vape.unmap.ColorUtil;
@@ -89,13 +90,29 @@ implements BooleanStateAdapter<BooleanToggleComponent> {
     @Override
     public void c() {
         Color switchColor;
-        super.c();
-        if (this.isReadOnly()) {
+        boolean inevitable = InevitablePanelStyle.isModuleEditor(this);
+        if (inevitable) {
+            // Draw the inset row first; the compact child list must remain on
+            // top of it. Keep the normal frame layout and child dispatch.
             this.onDisable();
+            boolean overlay = this.isShowDisabledOverlay();
+            this.setShowDisabledOverlay(false);
+            try {
+                super.c();
+            } finally {
+                this.setShowDisabledOverlay(overlay);
+            }
+        } else {
+            super.c();
+        }
+        if (this.isReadOnly()) {
+            if (!inevitable) this.onDisable();
             this.renderLabel();
             String stateText = this.isOn() ? "ON" : "OFF";
             SmoothFontRenderer fontRenderer = this.getAlternateFontRenderer(this.fontScale);
-            fontRenderer.d(stateText, this.G$src$D$1b2f02a() + this.A() - 4.0 - fontRenderer.N(stateText), this.n() + this.L() / 2.0 - fontRenderer.d(stateText) / 2.0, this.isOn() ? ClientSettings.INSTANCE.getAccentColor() : BooleanToggleComponent.J.Z);
+            Color stateColor = inevitable ? (this.isOn() ? InevitablePanelStyle.SETTING_TEXT : InevitablePanelStyle.SETTING_MUTED)
+                    : (this.isOn() ? ClientSettings.INSTANCE.getAccentColor() : BooleanToggleComponent.J.Z);
+            fontRenderer.d(stateText, this.G$src$D$1b2f02a() + this.A() - 4.0 - fontRenderer.N(stateText), this.n() + this.L() / 2.0 - fontRenderer.d(stateText) / 2.0, stateColor);
             return;
         }
         this.l$src$V$1mibm4x();
@@ -107,9 +124,15 @@ implements BooleanStateAdapter<BooleanToggleComponent> {
             switchColor = ColorUtil.offsetRgb(switchColor, 30.0);
         }
         this.renderLabel();
-        GuiRenderPrimitives.j(switchX - 1.0, switchY - 0.5, 12.5, 7.0, switchColor);
-        GuiRenderPrimitives.V((float)switchX + 1.0f + (float)this.knobPositionAnimation.getInterpolatedValue().doubleValue(), (float)switchY + 1.0f, 4.0, (float)(0.8 / Vape.INSTANCE.getClientSettings().getGuiScaleFactor()), BooleanToggleComponent.J.i);
-        if (this.getBoundValue() != null && this.getBoundValue() instanceof ConditionalValue && !((ConditionalValue)this.getBoundValue()).getDependentValues().isEmpty() && ((ConditionalValue)this.getBoundValue()).hasActiveDependentBranch() && this.getParentFrameComponent() != null) {
+        if (inevitable) {
+            double end = this.knobPositionAnimation.getEndValue();
+            double progress = end > 0.0 ? this.knobPositionAnimation.getInterpolatedValue() / end : (this.isOn() ? 1.0 : 0.0);
+            InevitablePanelStyle.toggle(switchX - 1.0, switchY - 0.5, progress);
+        } else {
+            GuiRenderPrimitives.j(switchX - 1.0, switchY - 0.5, 12.5, 7.0, switchColor);
+            GuiRenderPrimitives.V((float)switchX + 1.0f + (float)this.knobPositionAnimation.getInterpolatedValue().doubleValue(), (float)switchY + 1.0f, 4.0, (float)(0.8 / Vape.INSTANCE.getClientSettings().getGuiScaleFactor()), BooleanToggleComponent.J.i);
+        }
+        if (!inevitable && this.getBoundValue() != null && this.getBoundValue() instanceof ConditionalValue && !((ConditionalValue)this.getBoundValue()).getDependentValues().isEmpty() && ((ConditionalValue)this.getBoundValue()).hasActiveDependentBranch() && this.getParentFrameComponent() != null) {
             FrameComponent parentFrame = this.getParentFrameComponent();
             List<Value> childValues = ((ConditionalValue)this.getBoundValue()).getDependentValues();
             GuiComponent nextChildComponent = null;
@@ -160,7 +183,9 @@ implements BooleanStateAdapter<BooleanToggleComponent> {
         double lineY = this.n() + this.L() / 2.0 - totalTextHeight / 2.0;
         for (String labelLine : labelLines) {
             if (!labelLine.equals(" ")) {
-                fontRenderer.d(labelLine, this.G$src$D$1b2f02a() + this.getHorizontalInset(), lineY, this.labelColor);
+                Color color = InevitablePanelStyle.isModuleEditor(this) && this.labelColor == BooleanToggleComponent.J.Z
+                        ? InevitablePanelStyle.SETTING_TEXT : this.labelColor;
+                fontRenderer.d(labelLine, this.G$src$D$1b2f02a() + this.getHorizontalInset(), lineY, color);
             }
             lineY += totalTextHeight / (double)labelLines.size();
         }
