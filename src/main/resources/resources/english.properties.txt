@@ -2855,3 +2855,6 @@ autolungeswap.return_to_original_slot=Return to original slot
 autolungeswap.return_to_original_slot.tooltip=Swap back to the item that was held before the lunge
 autolungeswap.min_hunger=Min hunger
 autolungeswap.swap_back_delay=Swap back delay
+
+aimassist.always_run=Always run
+aimassist.always_run.tooltip=Keeps aiming while a screen such as the inventory or the pause menu is open

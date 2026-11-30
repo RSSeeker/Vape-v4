@@ -8,6 +8,7 @@ import gg.vape.event.impl.EventPacketReceive;
 import gg.vape.event.impl.EventPacketSend;
 import gg.vape.event.impl.EventPreAttack;
 import gg.vape.event.impl.EventPreMove;
+import gg.vape.event.impl.EventPostTick;
 import gg.vape.event.impl.EventPrePlayerTick;
 import gg.vape.event.impl.EventRender2D;
 import gg.vape.event.impl.EventWorldChange;
@@ -178,6 +179,13 @@ implements ScriptSettingHost {
         if (this.isEnabled()) {
             this.runtime.tickScheduler();
             this.runtime.invoke("onTick");
+        }
+    }
+
+    @EventHandler
+    public void onPostTick(EventPostTick event) {
+        if (this.isEnabled()) {
+            this.runtime.invoke("onPostTick");
         }
     }
 

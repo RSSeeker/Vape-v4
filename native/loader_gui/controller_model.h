@@ -112,7 +112,7 @@ private:
     std::chrono::steady_clock::time_point stageStarted_{};
     std::chrono::steady_clock::time_point lastMinecraftRefresh_{};
 
-    bool autoInjectEnabled_{true};
+    bool autoInjectEnabled_{false};
     bool autoInjectArmed_{};
     bool autoInjectDone_{};
     std::uint32_t autoInjectTarget_{};

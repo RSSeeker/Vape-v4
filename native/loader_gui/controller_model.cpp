@@ -325,7 +325,9 @@ ControllerModel::ControllerModel() {
 void ControllerModel::initializeAutoInject() {
     const std::wstring setting = cacheDirectory() + L"auto.preference";
     std::wifstream input(setting);
-    int enabled = 1;
+    // 默认关闭：没有偏好文件时不再自动注入任何游戏，用户需在加载器里手动打开
+    // “自动注入”开关（或直接选一个进程点击注入）。
+    int enabled = 0;
     if (input >> enabled) {
         autoInjectEnabled_ = enabled != 0;
     }

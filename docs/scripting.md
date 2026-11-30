@@ -63,6 +63,7 @@
 | `onEnable()` | 模块开启 | 进世界前 `player` 为 `null` |
 | `onDisable()` | 模块关闭 | 适合保存 `storage` |
 | `onTick()` | 每客户端 tick（20/s） | 主逻辑放这里 |
+| `onPostTick()` | 客户端 tick 结束后（位移/旋转包已发） | 攻击等对包序敏感的操作用这里，避免攻击包排在位移包前 |
 | `onRender2D(event)` | 每帧 2D 阶段 | `event.width/height`；只有这里能调用 `draw.*` |
 | `onKeyPress(event)` | 按键 | `event.key`（GLFW 键码）、`event.down` |
 | `onChat(event)` | 收到聊天 | `event.message`（纯文本） |

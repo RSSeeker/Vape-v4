@@ -547,7 +547,10 @@ extends SubModule<AimAssist> {
         if (Minecraft.theWorld().getObject() == null) {
             return;
         }
-        if (this.target != null && Minecraft.currentScreen().getObject() == null && ClientSettings.INSTANCE.inputEnabled) {
+        boolean alwaysRun = ((AimAssist)this.getParent()).isAlwaysRun();
+        if (this.target != null
+                && (alwaysRun || Minecraft.currentScreen().getObject() == null)
+                && (alwaysRun || ClientSettings.INSTANCE.inputEnabled)) {
             this.updateAim();
         } else {
             this.target = null;

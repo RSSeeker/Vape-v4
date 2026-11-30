@@ -63,6 +63,7 @@ extends Mod {
     private final ModeOption distanceMode;
     private final EntityTargetFilterValue targetFilter;
     private final NumberValue verticalSpeed;
+    private final BooleanValue alwaysRun;
     private final BooleanValue requireMouseDown;
     public final ModeOption armorMode;
     private final NumberValue distance;
@@ -119,6 +120,11 @@ extends Mod {
 
     public BooleanValue getRequireMouseDown() {
         return this.requireMouseDown;
+    }
+
+    /** 是否在背包/暂停菜单等界面打开时继续工作。 */
+    public boolean isAlwaysRun() {
+        return this.alwaysRun.getEffectiveValue().booleanValue();
     }
 
     public NumberValue getVerticalSpeed() {
@@ -179,6 +185,7 @@ extends Mod {
         this.mode = ModeValue.create((Object)this, "Mode", "Simple - Lightweight smooth aiming\nAdaptive - Advanced tracking with adaptive behavior\nKiss - KissClient AutoAim spring/smoothing controller", (ModeSelection)this.simpleRotation.getSelectionValue(), this.simpleRotation.getSelectionValue(), this.adaptiveTargeting.getSelectionValue(), this.kissRotation.getSelectionValue());
         this.targetFilter = EntityTargetFilterValue.createForModule(this);
         this.requireMouseDown = BooleanValue.create(this, "Require mouse down", true, "Only aim while mouse is down");
+        this.alwaysRun = BooleanValue.create(this, "Always run", false, "Keeps aiming while a screen such as the inventory or the pause menu is open");
         this.aimVertically = BooleanValue.create(this, "Aim vertically", false, "Aims up and down as well");
         this.strafeIncrease = BooleanValue.create(this, "Strafe increase", false, "Increase speed while strafing away from target");
         this.checkBlockBreak = BooleanValue.create(this, "Check block break", false, "Prevents from aiming while breaking blocks");
@@ -205,7 +212,7 @@ extends Mod {
         this.breakBlocksWhitelist.setCompactListValue(this.blockBreakItems);
         this.breakBlocksWhitelist.addDependentValues(this.blockBreakItems);
         this.checkBlockBreak.addDependentValues(this.breakBlocksWhitelist);
-        this.addValue(this.mode, this.targetFilter, this.requireMouseDown, this.strafeIncrease, this.checkBlockBreak, this.breakBlocksWhitelist, this.blockBreakItems, this.aimVertically, this.verticalSpeed, this.horizontalSpeed, this.maxAngle, this.distance, this.limitToItems, this.allowedItems, this.targetArea, this.targetMode);
+        this.addValue(this.mode, this.targetFilter, this.requireMouseDown, this.alwaysRun, this.strafeIncrease, this.checkBlockBreak, this.breakBlocksWhitelist, this.blockBreakItems, this.aimVertically, this.verticalSpeed, this.horizontalSpeed, this.maxAngle, this.distance, this.limitToItems, this.allowedItems, this.targetArea, this.targetMode);
         this.horizontalSpeed.setMaximumFractionDigits(0);
 
         // Kiss 模式自带 Range / FOV / Aim mode / Mouse down，父模块这些仅对 Simple/Adaptive 生效的设置

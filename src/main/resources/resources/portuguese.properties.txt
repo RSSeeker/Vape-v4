@@ -812,3 +812,5 @@ settings.module_settings.health_prediction.estimate_food=Estimar Alimentos
 settings.module_settings.health_prediction.estimate_fall=Estimativa de queda
 settings.blatant_mode=Modo flagrante
 settings.rebind_gui=Religar GUI
+aimassist.always_run=Sempre ativo
+aimassist.always_run.tooltip=Continua mirando quando o inventario ou o menu de pausa esta aberto

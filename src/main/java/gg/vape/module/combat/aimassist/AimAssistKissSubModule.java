@@ -175,11 +175,15 @@ extends SubModule<AimAssist> {
             return;
         }
         EntityPlayerSP player = Minecraft.thePlayer();
-        if (player.isNull() || Minecraft.currentScreen().getObject() != null) {
+        if (player.isNull()) {
             return;
         }
         AimAssist aimAssist = this.getParent();
-        if (!aimAssist.canAim() || !ClientSettings.INSTANCE.inputEnabled) {
+        boolean alwaysRun = aimAssist.isAlwaysRun();
+        if (!alwaysRun && Minecraft.currentScreen().getObject() != null) {
+            return;
+        }
+        if (!aimAssist.canAim() || (!alwaysRun && !ClientSettings.INSTANCE.inputEnabled)) {
             this.resetState();
             return;
         }
