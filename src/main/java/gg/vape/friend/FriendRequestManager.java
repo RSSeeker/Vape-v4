@@ -1,20 +1,17 @@
 package gg.vape.friend;
 
 import gg.vape.Vape;
-import gg.vape.friend.FriendRequest;
-import gg.vape.friend.IncomingFriendRequest;
-import gg.vape.friend.OnlineFriend;
-import gg.vape.friend.OutgoingFriendRequest;
 import gg.vape.friend.ui.FriendRequestListPanel;
+import gg.vape.friend.ui.OnlineFriendUiHelper;
 import gg.vape.friend.ui.OnlineFriendsFrame;
 import gg.vape.manager.client.OnlineConnectionManager;
+import gg.vape.manager.client.OnlineConnectionState;
 import gg.vape.module.none.ClientSettings;
 import gg.vape.notification.NotificationText;
 import gg.vape.notification.NotificationType;
 import gg.vape.protocol.ZeusConnectionManager;
-import gg.vape.protocol.packet.FriendRequestUpdateResponsePacket;
 import gg.vape.protocol.packet.FriendRequestUpdateStatus;
-import java.util.ArrayList;
+import io.netty.channel.Channel;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -22,156 +19,157 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnmodifiableView;
 
+/** Coordinates network request updates with a consistent local/UI snapshot. */
 public class FriendRequestManager {
     private final Map<OnlineFriend, IncomingFriendRequest> incomingRequests = new LinkedHashMap<OnlineFriend, IncomingFriendRequest>();
     private final Map<OnlineFriend, OutgoingFriendRequest> outgoingRequests = new LinkedHashMap<OnlineFriend, OutgoingFriendRequest>();
+    private final Set<Long> updatesInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    /*
-     * WARNING - Removed try catching itself - possible behaviour change.
-     */
-    public void removeRequest(FriendRequest friendRequest) {
-        if (friendRequest instanceof IncomingFriendRequest) {
-            Map<OnlineFriend, IncomingFriendRequest> map = this.incomingRequests;
-            synchronized (map) {
-                this.incomingRequests.remove(friendRequest.getFriend());
-                this.getRequestListPanel().removeRequest(friendRequest);
-            }
+    public void removeRequest(FriendRequest request) {
+        if (request == null) return;
+        synchronized (this) {
+            FriendRequest current = request instanceof IncomingFriendRequest ? this.incomingRequests.get(request.getFriend())
+                    : request instanceof OutgoingFriendRequest ? this.outgoingRequests.get(request.getFriend()) : null;
+            // A late response must not remove a newer request from the same person.
+            if (current == null || current.getId() != request.getId()) return;
+            if (current instanceof IncomingFriendRequest) this.incomingRequests.remove(current.getFriend());
+            else this.outgoingRequests.remove(current.getFriend());
         }
-        if (friendRequest instanceof OutgoingFriendRequest) {
-            Map<OnlineFriend, OutgoingFriendRequest> map = this.outgoingRequests;
-            synchronized (map) {
-                this.outgoingRequests.remove(friendRequest.getFriend());
-                this.getRequestListPanel().removeRequest(friendRequest);
-            }
-        }
+        this.refreshRequestList();
     }
 
-    private void lambda$cancelOutgoingRequest$2(OutgoingFriendRequest outgoingFriendRequest, FriendRequestUpdateResponsePacket friendRequestUpdateResponsePacket) {
-        if (friendRequestUpdateResponsePacket.getStatus() != FriendRequestUpdateStatus.DECLINED) {
-            this.addRequest(outgoingFriendRequest);
+    public void removeRequestsForFriend(OnlineFriend friend) {
+        FriendRequest incoming;
+        FriendRequest outgoing;
+        synchronized (this) {
+            incoming = this.incomingRequests.get(friend);
+            outgoing = this.outgoingRequests.get(friend);
         }
+        this.removeRequest(incoming);
+        this.removeRequest(outgoing);
     }
 
-    public void removeRequestsForFriend(OnlineFriend onlineFriend) {
-        OutgoingFriendRequest outgoingFriendRequest;
-        IncomingFriendRequest incomingFriendRequest = this.incomingRequests.get(onlineFriend);
-        if (incomingFriendRequest != null) {
-            this.removeRequest(incomingFriendRequest);
-        }
-        if ((outgoingFriendRequest = this.outgoingRequests.get(onlineFriend)) != null) {
-            this.removeRequest(outgoingFriendRequest);
-        }
+    public synchronized @UnmodifiableView Set<FriendRequest> getAllRequests() {
+        LinkedHashSet<FriendRequest> result = new LinkedHashSet<FriendRequest>();
+        result.addAll(this.incomingRequests.values());
+        result.addAll(this.outgoingRequests.values());
+        return result;
     }
 
-    public @UnmodifiableView Set<FriendRequest> getAllRequests() {
-        LinkedHashSet<FriendRequest> linkedHashSet = new LinkedHashSet<FriendRequest>();
-        linkedHashSet.addAll(this.incomingRequests.values());
-        linkedHashSet.addAll(this.outgoingRequests.values());
-        return linkedHashSet;
-    }
-
-    public boolean hasOutgoingRequest(OnlineFriend onlineFriend) {
-        return this.outgoingRequests.containsKey(onlineFriend);
+    public synchronized boolean hasOutgoingRequest(OnlineFriend friend) {
+        return this.outgoingRequests.containsKey(friend);
     }
 
     public void clear() {
-        ArrayList<FriendRequest> requests = new ArrayList<FriendRequest>();
-        requests.addAll(this.incomingRequests.values());
-        requests.addAll(this.outgoingRequests.values());
-        for (FriendRequest friendRequest : requests) {
-            this.removeRequest(friendRequest);
+        synchronized (this) {
+            this.incomingRequests.clear();
+            this.outgoingRequests.clear();
         }
+        this.refreshRequestList();
     }
 
     private FriendRequestListPanel getRequestListPanel() {
         return ClientSettings.getFrame(OnlineFriendsFrame.class).getFriendRequestsPanel().getRequestListPanel();
     }
 
-    public void declineIncomingRequest(IncomingFriendRequest incomingFriendRequest) {
-        this.removeRequest(incomingFriendRequest);
-        ZeusConnectionManager.T().u().Y(incomingFriendRequest.getId(), false, response -> this.lambda$declineIncomingRequest$1(incomingFriendRequest, response));
+    private void refreshRequestList() {
+        // Network callbacks must not mutate the UI tree. Take the model
+        // snapshot when the UI task runs, so a stale queued update cannot
+        // resurrect a request removed in the meantime. Do not hold the model
+        // lock while acquiring the executor lock.
+        ClientSettings.UI_EXECUTOR.execute(() -> this.getRequestListPanel().synchronizeRequests(this.getAllRequests()));
     }
 
+    private boolean canSendUpdate() {
+        Channel channel = ZeusConnectionManager.T().u().D();
+        if (OnlineConnectionManager.INSTANCE.getConnectionState() == OnlineConnectionState.ONLINE
+                && channel != null && channel.isActive()) return true;
+        OnlineFriendUiHelper.showNotification(gg.vape.ui.notification.NotificationType.WARNING,
+                "Online service is disconnected. Reconnect to manage requests.");
+        return false;
+    }
+
+    public void declineIncomingRequest(IncomingFriendRequest request) {
+        this.updateRequest(request, false);
+    }
+
+    public void cancelOutgoingRequest(OutgoingFriendRequest request) {
+        this.updateRequest(request, false);
+    }
+
+    public void acceptIncomingRequest(IncomingFriendRequest request) {
+        this.updateRequest(request, true);
+    }
+
+    private void updateRequest(FriendRequest request, boolean accept) {
+        if (request == null || !this.canSendUpdate()) return;
+        synchronized (this) {
+            FriendRequest current = request instanceof IncomingFriendRequest ? this.incomingRequests.get(request.getFriend())
+                    : this.outgoingRequests.get(request.getFriend());
+            if (current == null || current.getId() != request.getId() || !this.updatesInFlight.add(request.getId())) return;
+        }
+        // Keep the row until confirmed. If the reply is lost, reconnecting
+        // obtains authoritative state instead of pretending it succeeded.
+        try {
+            ZeusConnectionManager.T().u().Y(request.getId(), accept, response -> {
+                this.updatesInFlight.remove(request.getId());
+                FriendRequestUpdateStatus expected = accept ? FriendRequestUpdateStatus.ACCEPTED : FriendRequestUpdateStatus.DECLINED;
+                if (response.getStatus() == expected) this.removeRequest(request);
+                else this.showUnconfirmedUpdate();
+            }, () -> {
+                this.updatesInFlight.remove(request.getId());
+                this.showUnconfirmedUpdate();
+            });
+        } catch (RuntimeException failure) {
+            this.updatesInFlight.remove(request.getId());
+            this.showUnconfirmedUpdate();
+        }
+    }
+
+    private void showUnconfirmedUpdate() {
+        OnlineFriendUiHelper.showNotification(gg.vape.ui.notification.NotificationType.WARNING,
+                "Request update could not be confirmed. Reconnect and check its status.");
+    }
 
     public void removeRequestById(long requestId) {
-        FriendRequest friendRequest = null;
-        for (IncomingFriendRequest friendRequest2 : this.incomingRequests.values()) {
-            if (friendRequest2.getId() != requestId) continue;
-            friendRequest = friendRequest2;
-            break;
-        }
-        if (friendRequest != null) {
-            this.removeRequest(friendRequest);
-        } else {
-            for (OutgoingFriendRequest outgoingFriendRequest : this.outgoingRequests.values()) {
-                if (outgoingFriendRequest.getId() != requestId) continue;
-                friendRequest = outgoingFriendRequest;
-                break;
-            }
-            if (friendRequest == null) {
+        for (FriendRequest request : this.getAllRequests()) {
+            if (request.getId() == requestId) {
+                this.removeRequest(request);
                 return;
             }
-            this.removeRequest(friendRequest);
         }
     }
 
-    public @UnmodifiableView Set<FriendRequest> getIncomingRequests() {
+    public synchronized @UnmodifiableView Set<FriendRequest> getIncomingRequests() {
         return new LinkedHashSet<FriendRequest>(this.incomingRequests.values());
     }
 
-    private void lambda$declineIncomingRequest$1(IncomingFriendRequest incomingFriendRequest, FriendRequestUpdateResponsePacket friendRequestUpdateResponsePacket) {
-        if (friendRequestUpdateResponsePacket.getStatus() != FriendRequestUpdateStatus.DECLINED) {
-            this.addRequest(incomingFriendRequest);
+    public void addRequest(FriendRequest request) {
+        if (request == null) return;
+        synchronized (this) {
+            FriendRequest previous;
+            if (request instanceof IncomingFriendRequest) {
+                previous = this.incomingRequests.get(request.getFriend());
+                if (previous != null && previous.getId() == request.getId()) return;
+                this.incomingRequests.put(request.getFriend(), (IncomingFriendRequest)request);
+            } else if (request instanceof OutgoingFriendRequest) {
+                previous = this.outgoingRequests.get(request.getFriend());
+                if (previous != null && previous.getId() == request.getId()) return;
+                this.outgoingRequests.put(request.getFriend(), (OutgoingFriendRequest)request);
+            } else return;
         }
-    }
-
-    public void cancelOutgoingRequest(OutgoingFriendRequest outgoingFriendRequest) {
-        this.removeRequest(outgoingFriendRequest);
-        ZeusConnectionManager.T().u().Y(outgoingFriendRequest.getId(), false, response -> this.lambda$cancelOutgoingRequest$2(outgoingFriendRequest, response));
-    }
-
-    public void acceptIncomingRequest(IncomingFriendRequest incomingFriendRequest) {
-        this.removeRequest(incomingFriendRequest);
-        ZeusConnectionManager.T().u().Y(incomingFriendRequest.getId(), true, response -> this.lambda$acceptIncomingRequest$0(incomingFriendRequest, response));
-    }
-
-    private void lambda$acceptIncomingRequest$0(IncomingFriendRequest incomingFriendRequest, FriendRequestUpdateResponsePacket friendRequestUpdateResponsePacket) {
-        if (friendRequestUpdateResponsePacket.getStatus() != FriendRequestUpdateStatus.ACCEPTED) {
-            this.addRequest(incomingFriendRequest);
-        }
-    }
-
-    /*
-     * WARNING - Removed try catching itself - possible behaviour change.
-     */
-    public void addRequest(FriendRequest friendRequest) {
-        if (friendRequest instanceof IncomingFriendRequest) {
-            Map<OnlineFriend, IncomingFriendRequest> map = this.incomingRequests;
-            synchronized (map) {
-                this.incomingRequests.put(friendRequest.getFriend(), (IncomingFriendRequest)friendRequest);
-                this.getRequestListPanel().addRequest(friendRequest);
-                if (OnlineConnectionManager.INSTANCE.getFriendRequestNotificationTimer().hasTimeElapsed(5000L)) {
-                    Vape.INSTANCE.getNotificationManager().show("Friend request", NotificationText.localize("Incoming friend request from ") + friendRequest.getFriend().getDisplayName(), NotificationType.FRIENDS_NEW_REQUEST, 4000L);
-                }
-            }
-        }
-        if (friendRequest instanceof OutgoingFriendRequest) {
-            Map<OnlineFriend, OutgoingFriendRequest> map = this.outgoingRequests;
-            synchronized (map) {
-                this.outgoingRequests.put(friendRequest.getFriend(), (OutgoingFriendRequest)friendRequest);
-                this.getRequestListPanel().addRequest(friendRequest);
-            }
+        this.refreshRequestList();
+        if (request instanceof IncomingFriendRequest
+                && OnlineConnectionManager.INSTANCE.getFriendRequestNotificationTimer().hasTimeElapsed(5000L)) {
+            Vape.INSTANCE.getNotificationManager().show("Friend request",
+                    NotificationText.localize("Incoming friend request from ") + request.getFriend().getDisplayName(),
+                    NotificationType.FRIENDS_NEW_REQUEST, 4000L);
         }
     }
 
     @Nullable
-    public FriendRequest getRequestForFriend(OnlineFriend onlineFriend) {
-        IncomingFriendRequest incomingFriendRequest = this.incomingRequests.get(onlineFriend);
-        if (incomingFriendRequest != null) {
-            return incomingFriendRequest;
-        }
-        OutgoingFriendRequest outgoingFriendRequest = this.outgoingRequests.get(onlineFriend);
-        return outgoingFriendRequest;
+    public synchronized FriendRequest getRequestForFriend(OnlineFriend friend) {
+        FriendRequest incoming = this.incomingRequests.get(friend);
+        return incoming != null ? incoming : this.outgoingRequests.get(friend);
     }
 }
-

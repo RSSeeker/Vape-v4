@@ -162,14 +162,17 @@ public final class FileStore {
     public synchronized FriendRequestUpdate updateFriendRequest(long actorId, long requestId, boolean accepted)
             throws IOException {
         FriendRequestRecord request = state.friendRequests.get(requestId);
-        if (request == null || request.receiverId != actorId) {
+        if (request == null || (request.receiverId != actorId && (accepted || request.senderId != actorId))) {
             return new FriendRequestUpdate(2, null, null);
         }
+        // The recipient may accept or decline. The sender may cancel, but may
+        // never accept their own invitation.
+        long otherId = request.senderId == actorId ? request.receiverId : request.senderId;
+        AccountRecord actor = account(actorId).orElse(null);
+        AccountRecord other = account(otherId).orElse(null);
+        if (actor == null || other == null) return new FriendRequestUpdate(2, null, null);
         state.friendRequests.remove(requestId);
-        AccountRecord other = account(request.senderId).orElse(null);
-        if (accepted && other != null) {
-            AccountRecord actor = account(actorId)
-                    .orElseThrow(() -> new IllegalStateException("Actor account not found"));
+        if (accepted) {
             actor.onlineFriends.add(other.userId);
             other.onlineFriends.add(actor.userId);
         }

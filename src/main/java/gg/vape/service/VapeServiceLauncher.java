@@ -25,6 +25,7 @@ public final class VapeServiceLauncher {
     private static volatile LegacyHttpServer httpServer;
     private static volatile ZeusServer zeusServer;
     private static volatile FileStore localStore;
+    private static volatile boolean localAccessBound;
     private static volatile boolean started;
     private static final CountDownLatch STARTUP_COMPLETE = new CountDownLatch(1);
 
@@ -68,6 +69,7 @@ public final class VapeServiceLauncher {
             FileStore store = localStore;
             if (http == null || store == null || http.port() != clientPort) return false;
             store.bindEmbeddedLocalToken(token);
+            localAccessBound = true;
             return true;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -97,6 +99,18 @@ public final class VapeServiceLauncher {
         }
     }
 
+    /** Return the actual probed Zeus port only for a locally bound account. */
+    public static int embeddedZeusClientPort() {
+        ZeusServer zeus = zeusServer;
+        LegacyHttpServer http = httpServer;
+        String bind = env("VAPE_BIND_ADDRESS", "127.0.0.1");
+        if (!localAccessBound || zeus == null || http == null || http.port() != localClientPort()
+                || !("127.0.0.1".equals(bind) || "localhost".equalsIgnoreCase(bind) || "0.0.0.0".equals(bind))) {
+            return -1;
+        }
+        return zeus.port();
+    }
+
     public static boolean isRunning() {
         return httpServer != null || zeusServer != null;
     }
@@ -107,6 +121,7 @@ public final class VapeServiceLauncher {
         httpServer = null;
         zeusServer = null;
         localStore = null;
+        localAccessBound = false;
         if (http != null) {
             try {
                 http.close();

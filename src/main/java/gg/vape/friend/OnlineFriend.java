@@ -16,20 +16,20 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 public class OnlineFriend {
-    private int groupRole = -1;
-    private UUID minecraftUuid;
+    private volatile int groupRole = -1;
+    private volatile UUID minecraftUuid;
     private static boolean obfuscationState;
-    private boolean syncWithFriends;
+    private volatile boolean syncWithFriends;
     private ExternalFriend externalFriend;
-    private boolean unreadMessage;
-    private boolean hasChatHistory;
-    protected UserModel user;
+    private volatile boolean unreadMessage;
+    private volatile boolean hasChatHistory;
+    protected volatile UserModel user;
     @Nullable
-    private String minecraftServer;
-    private OnlineStatus status = OnlineStatus.OFFLINE;
-    private String minecraftUsername = "";
-    private boolean visible = true;
-    protected String displayName;
+    private volatile String minecraftServer;
+    private volatile OnlineStatus status = OnlineStatus.OFFLINE;
+    private volatile String minecraftUsername = "";
+    private volatile boolean visible = true;
+    protected volatile String displayName;
 
     public void setMinecraftUsername(String minecraftUsername) {
         this.minecraftUsername = minecraftUsername;
@@ -111,7 +111,7 @@ public class OnlineFriend {
             return false;
         }
         OnlineFriend onlineFriend = (OnlineFriend)other;
-        return this.user.getId() == onlineFriend.user.getId();
+        return this.user != null && onlineFriend.user != null && this.user.getId() == onlineFriend.user.getId();
     }
 
     @Nullable
@@ -140,7 +140,7 @@ public class OnlineFriend {
     }
 
     public int hashCode() {
-        return this.user.hashCode();
+        return this.user == null ? System.identityHashCode(this) : this.user.hashCode();
     }
 
     public String getMinecraftUsername() {
@@ -222,6 +222,7 @@ public class OnlineFriend {
         this.minecraftUsername = friendModel.getMinecraftUsername();
         this.minecraftUuid = friendModel.getMinecraftUuid();
         this.minecraftServer = friendModel.getMinecraftServer();
+        this.visible = friendModel.isVisible();
     }
 }
 

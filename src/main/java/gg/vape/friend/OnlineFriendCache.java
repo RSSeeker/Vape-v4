@@ -3,28 +3,23 @@ package gg.vape.friend;
 import gg.vape.friend.OnlineFriend;
 import gg.vape.friend.ui.OnlineFriendListEntry;
 import java.util.Collection;
-import java.util.LinkedHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 public class OnlineFriendCache {
     private final Map<Long, OnlineFriendListEntry> listEntriesByUserId;
-    private final Map<Long, OnlineFriend> friendsByUserId = new LinkedHashMap<Long, OnlineFriend>();
+    private final Map<Long, OnlineFriend> friendsByUserId = new ConcurrentHashMap<Long, OnlineFriend>();
 
     public OnlineFriendListEntry getOrCreateListEntry(OnlineFriend onlineFriend, Supplier<OnlineFriendListEntry> supplier) {
         long userId = onlineFriend.getUser().getId();
-        OnlineFriendListEntry listEntry = this.getListEntry(userId);
-        if (listEntry != null) {
-            return listEntry;
-        }
-        listEntry = supplier.get();
-        this.listEntriesByUserId.put(userId, listEntry);
-        return listEntry;
+        return this.listEntriesByUserId.computeIfAbsent(userId, ignored -> supplier.get());
     }
 
     public OnlineFriendCache() {
-        this.listEntriesByUserId = new LinkedHashMap<Long, OnlineFriendListEntry>();
+        this.listEntriesByUserId = new ConcurrentHashMap<Long, OnlineFriendListEntry>();
     }
 
     @Nullable
@@ -33,18 +28,12 @@ public class OnlineFriendCache {
     }
 
     public Collection<OnlineFriend> getFriends() {
-        return this.friendsByUserId.values();
+        return new ArrayList<OnlineFriend>(this.friendsByUserId.values());
     }
 
 
     public OnlineFriend getOrCreateFriend(long userId, Supplier<OnlineFriend> supplier) {
-        OnlineFriend onlineFriend = this.getFriend(userId);
-        if (onlineFriend != null) {
-            return onlineFriend;
-        }
-        onlineFriend = supplier.get();
-        this.friendsByUserId.put(onlineFriend.getUser().getId(), onlineFriend);
-        return onlineFriend;
+        return this.friendsByUserId.computeIfAbsent(userId, ignored -> supplier.get());
     }
 
     @Nullable

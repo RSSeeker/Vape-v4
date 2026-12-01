@@ -30,8 +30,11 @@ public final class OnlineFriendUiHelper {
     }
 
     public static void refreshFriendLists() {
-        ClientSettings.getFrame(OnlineFriendsFrame.class).getOnlineFriendEntriesPanel().requestRefresh();
-        OnlineFriendUiHelper.refreshMinecraftFriends();
+        ClientSettings.UI_EXECUTOR.execute(() -> {
+            OnlineFriendsFrame frame = ClientSettings.getFrame(OnlineFriendsFrame.class);
+            frame.getOnlineFriendEntriesPanel().requestRefresh();
+            frame.getMinecraftFriendEntriesPanel().requestRefresh();
+        });
     }
 
     public static OnlineFriendsFrame findOnlineFriendsFrame(GuiComponent component) {
@@ -68,11 +71,13 @@ public final class OnlineFriendUiHelper {
     }
 
     public static void showNotification(NotificationMessage notification) {
-        ClientSettings.getFrame(OnlineFriendsFrame.class).getNotificationOverlay().C(notification);
+        ClientSettings.UI_EXECUTOR.execute(() ->
+                ClientSettings.getFrame(OnlineFriendsFrame.class).getNotificationOverlay().C(notification));
     }
 
     public static void refreshMinecraftFriends() {
-        ClientSettings.getFrame(OnlineFriendsFrame.class).getMinecraftFriendEntriesPanel().requestRefresh();
+        ClientSettings.UI_EXECUTOR.execute(() ->
+                ClientSettings.getFrame(OnlineFriendsFrame.class).getMinecraftFriendEntriesPanel().requestRefresh());
     }
 
     public static void addFriendChatMessage(OnlineFriend conversationFriend, OnlineFriend sender, String message) {

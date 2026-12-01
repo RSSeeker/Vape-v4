@@ -24,6 +24,10 @@ public final class LocalFriendIntegrationTest {
         check(snapshot.size()==1 && !snapshot.get(0).getAsJsonObject().get("target").getAsBoolean(), "serialized toggle is retained");
         ExternalFriend online=new ExternalFriend(new OnlineFriend("Steve")); manager.addFriend(online);
         check(manager.getFriendsByName("steve").size()==2 && manager.toJson().size()==1, "transient online entries coexist but are not persisted");
+        manager.removeFriend(online);
+        check(manager.getFriendsByName("Steve").size()==1 && manager.getFriendsByName("Steve").get(0)==steve,
+                "removing the online entry does not remove the same-name local friend");
+        manager.addFriend(online);
         int before=vape.saves; manager.loadFriends(snapshot);
         check(vape.saves==before && manager.getFriendsByName("Steve").size()==2, "loading replaces only persistent entries without marking dirty");
         Friend restored=(Friend)manager.getFriendsByName("Steve").stream().filter(FriendEntry::isPersistent).findFirst().get();
@@ -47,6 +51,10 @@ public final class LocalFriendIntegrationTest {
         Thread reader=new Thread(() -> {try {for(int i=0;i<500;i++){manager.toJson();manager.getFriendsByName("Player");}}catch(Throwable t){failure.set(t);}});
         writer.start(); reader.start(); writer.join(); reader.join();
         check(failure.get()==null, "background snapshots and friend-list edits do not throw concurrent modification errors");
+        Thread first=new Thread(() -> {for(int i=0;i<100;i++)manager.addFriend(new Friend("SameName","A"));});
+        Thread second=new Thread(() -> {for(int i=0;i<100;i++)manager.addFriend(new Friend("samename","B"));});
+        first.start();second.start();first.join();second.join();
+        check(manager.getFriendsByName("SAMENAME").size()==1, "concurrent additions cannot leave duplicate local friends");
         System.out.println("Local friends: " + checks + " headless assertions passed");
     }
 }

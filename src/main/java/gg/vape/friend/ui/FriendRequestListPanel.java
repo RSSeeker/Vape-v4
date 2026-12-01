@@ -14,6 +14,7 @@ import gg.vape.ui.font.SmoothFontRenderer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.Set;
 
 public class FriendRequestListPanel
 extends PanelComponent {
@@ -54,6 +55,20 @@ extends PanelComponent {
 
     public HashMap<FriendRequest, FriendRequestRow> getRowsByRequest() {
         return this.rowsByRequest;
+    }
+
+    /** Reconcile a current model snapshot on the UI thread. */
+    public void synchronizeRequests(Set<FriendRequest> requests) {
+        boolean changed = this.rowsByRequest.keySet().retainAll(requests);
+        for (FriendRequest request : requests) {
+            if (this.rowsByRequest.containsKey(request)) continue;
+            FriendRequestRow row = request instanceof IncomingFriendRequest
+                    ? new IncomingFriendRequestRow((IncomingFriendRequest)request)
+                    : new OutgoingFriendRequestRow((OutgoingFriendRequest)request);
+            this.rowsByRequest.put(request, row);
+            changed = true;
+        }
+        if (changed) this.refreshList();
     }
 
     public void addRequest(FriendRequest friendRequest) {

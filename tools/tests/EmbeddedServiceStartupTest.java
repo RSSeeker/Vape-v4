@@ -45,6 +45,7 @@ public final class EmbeddedServiceStartupTest {
         Path file = Paths.get(System.getenv("VAPE_DATA_FILE"));
         if (args[0].equals("external")) {
             check(!VapeServiceLauncher.prepareLocalAccess(TOKEN_ONE), "a different target port must not provision a token");
+            check(VapeServiceLauncher.embeddedZeusClientPort() == -1, "an external or conflicting HTTP target does not select the embedded Zeus server");
             FileStore store = new FileStore(file);
             check(!store.account(TOKEN_ONE).isPresent(), "another service's token is not registered locally");
             VapeServiceLauncher.stop();
@@ -55,6 +56,16 @@ public final class EmbeddedServiceStartupTest {
         String priorToken = seed.loginByUsername("Local").token();
         long priorId = seed.account(priorToken).get().userId;
         check(VapeServiceLauncher.prepareLocalAccess(TOKEN_ONE), "local token must be ready before account loading");
+        int embeddedPort = VapeServiceLauncher.embeddedZeusClientPort();
+        int preferredPort = Integer.parseInt(System.getenv("VAPE_ZEUS_PORT"));
+        check(embeddedPort > 0 && (args[0].equals("fallback") ? embeddedPort != preferredPort : embeddedPort == preferredPort),
+                "client discovers the embedded Zeus port, including a probed fallback");
+        if (args[0].equals("fallback")) {
+            VapeServiceLauncher.stop();
+            check(VapeServiceLauncher.embeddedZeusClientPort() == -1, "stopped service is not advertised");
+            System.out.println("Embedded Zeus port fallback discovered (headless Zeus)");
+            return;
+        }
         check(!VapeServiceLauncher.prepareLocalAccess("0"), "the standalone sentinel must not be provisioned");
         String base = System.getenv("VAPE_ONLINE_BASE_URL");
         AccountInfoResponse account = ok(ApiHttpClient.getApiResponse(base + "/api/v1/" + TOKEN_ONE + "/authenticated", AccountInfoResponse::fromJson), "account lookup");

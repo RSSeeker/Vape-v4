@@ -9,7 +9,20 @@ import gg.vape.ui.notification.NotificationType;
 
 public class FriendRequestService {
     public static void sendFriendRequest(String username) {
-        ZeusConnectionManager.T().u().Z(username, FriendRequestService::lambda$sendFriendRequest$0);
+        String name = username == null ? "" : username.trim();
+        if (name.isEmpty() || name.length() > 16) {
+            OnlineFriendUiHelper.showNotification(NotificationType.WARNING, "Enter an online username (1–16 characters).");
+            return;
+        }
+        io.netty.channel.Channel channel = ZeusConnectionManager.T().u().D();
+        if (gg.vape.manager.client.OnlineConnectionManager.INSTANCE.getConnectionState()
+                != gg.vape.manager.client.OnlineConnectionState.ONLINE || channel == null || !channel.isActive()) {
+            OnlineFriendUiHelper.showNotification(NotificationType.WARNING, "Online service is disconnected. Reconnect to send a request.");
+            return;
+        }
+        ZeusConnectionManager.T().u().Z(name, FriendRequestService::lambda$sendFriendRequest$0,
+                () -> OnlineFriendUiHelper.showNotification(NotificationType.WARNING,
+                        "Invite could not be confirmed. Reconnect and check your requests."));
     }
 
     private static void lambda$sendFriendRequest$0(FriendRequestResponsePacket friendRequestResponsePacket) {

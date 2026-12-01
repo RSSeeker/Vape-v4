@@ -43,13 +43,10 @@ extends PanelComponent {
     }
 
     private void handleUsernameSubmission(String username) {
-        String submittedUsername = username;
-        if (submittedUsername.isEmpty()) {
-            return;
-        }
+        String submittedUsername = username == null ? "" : username.trim();
+        if (submittedUsername.isEmpty()) return;
         for (FriendRequest friendRequest : Vape.INSTANCE.getOnlineManager().getFriendRequestManager().getIncomingRequests()) {
-            if (!friendRequest.getFriend().getDisplayName().equals(submittedUsername)) continue;
-            OnlineFriendUiHelper.showNotification(new NotificationMessage(NotificationType.SUCCESS, "Added " + submittedUsername + " as a friend"));
+            if (!friendRequest.getFriend().getDisplayName().equalsIgnoreCase(submittedUsername)) continue;
             Vape.INSTANCE.getOnlineManager().getFriendRequestManager().acceptIncomingRequest((IncomingFriendRequest)friendRequest);
             return;
         }

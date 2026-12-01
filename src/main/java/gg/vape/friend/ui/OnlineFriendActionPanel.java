@@ -34,7 +34,7 @@ extends PanelComponent {
     private final TextActionButton chatButton;
     private final BooleanValue syncWithFriendsValue;
     private final BooleanToggleComponent syncWithFriendsToggle;
-    private boolean actionPending;
+    private volatile boolean actionPending;
     private final IconActionButton removeButton;
     private final IconActionButton inviteButton;
     private boolean inviteDisabled;
@@ -73,7 +73,12 @@ extends PanelComponent {
 
     private void confirmFriendRemoval(PopupFrame popupFrame) {
         ClientSettings.removePopup(popupFrame);
-        ZeusConnectionManager.T().u().i(this.friend.getUser(), this::handleFriendRemovalResponse, this::handleFriendRemovalFailure);
+        ZeusConnectionManager.T().u().i(this.friend.getUser(), this::handleFriendRemovalResponse,
+                this::handleFriendRemovalFailure, () -> {
+                    this.handleFriendRemovalFailure();
+                    OnlineFriendUiHelper.showNotification(NotificationType.WARNING,
+                            "Friend removal could not be confirmed. Reconnect and check your friends.");
+                });
     }
 
     static boolean isInviteDisabled(OnlineFriendActionPanel panel) {
@@ -242,8 +247,10 @@ extends PanelComponent {
 
     private void handleFriendRemovalResponse(FriendDeleteResponsePacket response) {
         if (response.isDeleted()) {
-            Vape.INSTANCE.getFriendManager().removeFriend(this.friend.getExternalFriend());
             Vape.INSTANCE.getOnlineFriendManager().removeFriend(this.friend);
+        } else {
+            OnlineFriendUiHelper.showNotification(NotificationType.WARNING,
+                    "Friend removal was not confirmed. Reconnect and check your friends.");
         }
     }
 

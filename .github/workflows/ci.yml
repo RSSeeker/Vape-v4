@@ -177,6 +177,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & python -B -X utf8 tools/tests/run_silent_aura_legacy_tests.py --classpath $payload[0].FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & python -B -X utf8 tools/tests/run_zeus_friend_client_tests.py --classpath $payload[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Exercise the packaged production components without Minecraft or a GL context.
       - name: Test search and settings components from the Java payload
@@ -227,6 +229,17 @@ jobs:
           & python -B -X utf8 tools/tests/run_profile_integration_tests.py --gson $gson[0].FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & python -B -X utf8 tools/tests/run_sync_integration_tests.py --gson $gson[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & python -B -X utf8 tools/tests/run_config_restore_tests.py --gson $gson[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & python -B -X utf8 tools/tests/run_local_friend_tests.py --gson $gson[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & python -B -X utf8 tools/tests/run_online_friend_manager_tests.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $nettyRoot = Join-Path $gradleHome 'caches/modules-2/files-2.1/io.netty/netty-all/4.0.23.Final'
+          $netty = @(Get-ChildItem -Path $nettyRoot -Filter 'netty-all-4.0.23.Final.jar' -File -Recurse)
+          if ($netty.Count -ne 1) { throw 'Expected the Gradle-resolved Netty JAR.' }
+          & python -B -X utf8 tools/tests/run_online_friend_wire_tests.py --classpath "$($gson[0].FullName);$($netty[0].FullName)"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & python -B -X utf8 tools/tests/run_public_service_tests.py --gson $gson[0].FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

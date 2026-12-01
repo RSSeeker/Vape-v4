@@ -84,7 +84,7 @@ def main():
                        cwd=ROOT, check=True, timeout=45)
         # Separate JVMs exercise the launcher's one-time startup and prevent
         # their environment, ports and service files from affecting each other.
-        for mode in ("local", "external"):
+        for mode in ("local", "external", "fallback"):
             with socket.socket() as listener:
                 listener.bind(("127.0.0.1", 0))
                 http_port = listener.getsockname()[1]
@@ -94,9 +94,18 @@ def main():
             env = os.environ.copy()
             env.update({"VAPE_BIND_ADDRESS": "127.0.0.1", "VAPE_HTTP_PORT": str(http_port),
                         "VAPE_ZEUS_PORT": str(zeus_port), "VAPE_DATA_FILE": str(tmp / (mode + ".json")),
-                        "VAPE_ONLINE_BASE_URL": "http://127.0.0.1:" + str(http_port if mode == "local" else 1)})
-            subprocess.run([args.java, "-cp", classpath, "EmbeddedServiceStartupTest", mode],
-                           cwd=ROOT, env=env, check=True, timeout=45)
+                        "VAPE_ONLINE_BASE_URL": "http://127.0.0.1:" + str(1 if mode == "external" else http_port)})
+            blocker = None
+            try:
+                if mode == "fallback":
+                    blocker = socket.socket()
+                    blocker.bind(("127.0.0.1", zeus_port))
+                    blocker.listen(1)
+                subprocess.run([args.java, "-cp", classpath, "EmbeddedServiceStartupTest", mode],
+                               cwd=ROOT, env=env, check=True, timeout=45)
+            finally:
+                if blocker is not None:
+                    blocker.close()
 
 
 if __name__ == "__main__":

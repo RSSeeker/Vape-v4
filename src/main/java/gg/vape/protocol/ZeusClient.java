@@ -147,20 +147,31 @@ import gg.vape.wrapper.impl.Minecraft;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.SimpleChannelInboundHandler;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 
 @ChannelHandler.Sharable
 public class ZeusClient
 extends SimpleChannelInboundHandler<ZeusSerializablePacket> {
-    private final Map<UUID, OnlineRadarPreviewState<@Nullable Consumer<ZeusTrackedPacket<?>>, @Nullable Runnable>> d = new HashMap();
+    private static final ScheduledExecutorService FRIEND_REQUEST_TIMEOUTS = Executors.newSingleThreadScheduledExecutor(task -> {
+        Thread thread = new Thread(task, "InevitableClient friend request timeouts");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final Map<UUID, OnlineRadarPreviewState<@Nullable Consumer<ZeusTrackedPacket<?>>, @Nullable Runnable>> d = new java.util.concurrent.ConcurrentHashMap<>();
     private UserModel X;
-    private Channel z;
+    private volatile Channel z;
     static final boolean H = !ZeusClient.class.desiredAssertionStatus();
 
     private void D(ServerGroupDeletedPacket serverGroupDeletedPacket) {
@@ -297,7 +308,8 @@ extends SimpleChannelInboundHandler<ZeusSerializablePacket> {
     }
 
     private static void lambda$sendFriendRequestUpdatePacket$9(boolean bl, Consumer consumer, FriendRequestUpdateResponsePacket friendRequestUpdateResponsePacket) {
-        if (friendRequestUpdateResponsePacket.getStatus() != FriendRequestUpdateStatus.UNKNOWN && bl) {
+        if (bl && friendRequestUpdateResponsePacket.getStatus() == FriendRequestUpdateStatus.ACCEPTED
+                && friendRequestUpdateResponsePacket.getUpdatedFriend() != null) {
             OnlineEventDispatcher.O.G(new FriendModelUpdateEvent(ZeusConnectionManager.T().u(), friendRequestUpdateResponsePacket.getUpdatedFriend()));
         }
         consumer.accept(friendRequestUpdateResponsePacket);
@@ -326,6 +338,59 @@ extends SimpleChannelInboundHandler<ZeusSerializablePacket> {
         this.V(zeusTrackedPacket);
     }
 
+    /** Friend requests need an explicit failure path: the service may disconnect
+     * between the UI's connection check and the write, or never reply. */
+    @SuppressWarnings("unchecked")
+    private <R extends ZeusTrackedPacket<?>> void sendFriendTracked(ZeusTrackedPacket<R> packet,
+                                                                    Consumer<R> response, Runnable failure) {
+        Channel channel = this.z;
+        if (channel == null || !channel.isActive()) {
+            failure.run();
+            return;
+        }
+        UUID id = packet.o$src$Ljava_util_UUID_$1pm4r8s();
+        AtomicReference<ScheduledFuture<?>> timeout = new AtomicReference<ScheduledFuture<?>>();
+        AtomicReference<ChannelFutureListener> closeListener = new AtomicReference<ChannelFutureListener>();
+        Runnable cleanup = () -> {
+            ScheduledFuture<?> scheduled = timeout.get();
+            if (scheduled != null) scheduled.cancel(false);
+            ChannelFutureListener listener = closeListener.get();
+            if (listener != null) channel.closeFuture().removeListener(listener);
+        };
+        Consumer<ZeusTrackedPacket<?>> onResponse = reply -> {
+            cleanup.run();
+            response.accept((R)reply);
+        };
+        OnlineRadarPreviewState<Consumer<ZeusTrackedPacket<?>>, Runnable> pending =
+                OnlineRadarPreviewState.create(onResponse, null);
+        this.d.put(id, pending);
+        Runnable fail = () -> {
+            // Removal wins the race with the response handler exactly once.
+            if (!this.d.remove(id, pending)) return;
+            cleanup.run();
+            failure.run();
+        };
+        try {
+            ChannelFutureListener listener = ignored -> fail.run();
+            closeListener.set(listener);
+            channel.closeFuture().addListener(listener);
+            if (!this.d.containsKey(id)) {
+                cleanup.run();
+                return;
+            }
+            timeout.set(FRIEND_REQUEST_TIMEOUTS.schedule(fail, 15L, TimeUnit.SECONDS));
+            if (!this.d.containsKey(id)) {
+                cleanup.run();
+                return;
+            }
+            channel.writeAndFlush(packet).addListener(result -> {
+                if (!result.isSuccess()) fail.run();
+            });
+        } catch (Throwable writeFailure) {
+            fail.run();
+        }
+    }
+
     public void J(UserModel userModel, Consumer<GroupInviteResponsePacket> consumer, Runnable runnable) {
         this.w(new GroupInvitePacket(userModel), arg_0 -> this.lambda$sendGroupInvitePacket$15(userModel, consumer, arg_0), runnable);
     }
@@ -334,13 +399,25 @@ extends SimpleChannelInboundHandler<ZeusSerializablePacket> {
         this.w(new FriendDeletePacket(userModel), arg_0 -> ZeusClient.lambda$sendFriendDeletePacket$7(consumer, arg_0), runnable);
     }
 
+    public void i(UserModel userModel, Consumer<FriendDeleteResponsePacket> consumer, Runnable completion, Runnable failure) {
+        this.sendFriendTracked(new FriendDeletePacket(userModel), result -> {
+            try {
+                consumer.accept(result);
+            } finally {
+                completion.run();
+            }
+        }, failure);
+    }
+
     @Override
     protected void channelRead0(ChannelHandlerContext channelHandlerContext, ZeusSerializablePacket zeusSerializablePacket) {
         if (zeusSerializablePacket instanceof ZeusTrackedPacket) {
             ZeusTrackedPacket zeusTrackedPacket = (ZeusTrackedPacket)zeusSerializablePacket;
             OnlineRadarPreviewState<Consumer<ZeusTrackedPacket<?>>, Runnable> onlineRadarPreviewState = this.d.remove(zeusTrackedPacket.o$src$Ljava_util_UUID_$1pm4r8s());
             if (onlineRadarPreviewState == null) {
-                throw new RuntimeException("Failed to find queued future for packet " + zeusSerializablePacket + " (" + zeusTrackedPacket.o$src$Ljava_util_UUID_$1pm4r8s() + ")");
+                // A delayed response can arrive after the request timed out or
+                // its connection was closed; it must not kill the channel.
+                return;
             }
             if (onlineRadarPreviewState.getKey() != null) {
                 onlineRadarPreviewState.getKey().accept(zeusTrackedPacket);
@@ -509,8 +586,8 @@ extends SimpleChannelInboundHandler<ZeusSerializablePacket> {
 
     public void channelInactive(ChannelHandlerContext channelHandlerContext) throws Exception {
         super.channelInactive(channelHandlerContext);
-        this.z.close();
-        this.z = null;
+        // An older connection can finish closing after a reconnect began.
+        if (this.z == channelHandlerContext.channel()) this.z = null;
     }
 
     private void z(LocationCheckPacket locationCheckPacket) {
@@ -604,6 +681,11 @@ extends SimpleChannelInboundHandler<ZeusSerializablePacket> {
 
     public void Y(long l, boolean bl, Consumer<FriendRequestUpdateResponsePacket> consumer) {
         this.z(new FriendRequestUpdatePacket(l, bl), arg_0 -> ZeusClient.lambda$sendFriendRequestUpdatePacket$9(bl, consumer, arg_0));
+    }
+
+    public void Y(long requestId, boolean accept, Consumer<FriendRequestUpdateResponsePacket> consumer, Runnable failure) {
+        this.sendFriendTracked(new FriendRequestUpdatePacket(requestId, accept),
+                result -> ZeusClient.lambda$sendFriendRequestUpdatePacket$9(accept, consumer, result), failure);
     }
 
     public Channel D() {
@@ -705,6 +787,11 @@ extends SimpleChannelInboundHandler<ZeusSerializablePacket> {
 
     public void Z(String string, Consumer<FriendRequestResponsePacket> consumer) {
         this.z(new FriendRequestPacket(string), arg_0 -> this.lambda$sendFriendRequestPacket$8(consumer, arg_0));
+    }
+
+    public void Z(String username, Consumer<FriendRequestResponsePacket> consumer, Runnable failure) {
+        this.sendFriendTracked(new FriendRequestPacket(username),
+                result -> this.lambda$sendFriendRequestPacket$8(consumer, result), failure);
     }
 
     private void h(ServerGroupInviteUpdatePacket serverGroupInviteUpdatePacket) {

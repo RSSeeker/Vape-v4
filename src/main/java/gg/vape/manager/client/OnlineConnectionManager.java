@@ -59,7 +59,7 @@ import org.jetbrains.annotations.Nullable;
 
 public class OnlineConnectionManager {
     private long nextReconnectAt = -1L;
-    private boolean hasConnectedSuccessfully = false;
+    private volatile boolean hasConnectedSuccessfully = false;
     public static final OnlineConnectionManager INSTANCE;
     private OnlineAccountState accountState;
     private final TimerUtil friendRequestNotificationTimer;
@@ -67,7 +67,7 @@ public class OnlineConnectionManager {
     private boolean initializationStarted = false;
     private boolean manualDisconnectRequested = false;
     private boolean listenersRegistered = false;
-    private OnlineConnectionState connectionState = OnlineConnectionState.OFFLINE;
+    private volatile OnlineConnectionState connectionState = OnlineConnectionState.OFFLINE;
     @Nullable
     private Thread connectionThread;
     private final OnlineSettings settings;
@@ -340,7 +340,7 @@ public class OnlineConnectionManager {
 
     private void handleAuthenticationSuccess(AuthenticationResponsePacket authenticationResponsePacket) {
         this.reconnectAttemptCount = 0;
-        ClientSettings.getFrame(OnlineFriendsFrame.class).closeRegistrationPopup();
+        ClientSettings.UI_EXECUTOR.execute(() -> ClientSettings.getFrame(OnlineFriendsFrame.class).closeRegistrationPopup());
         this.setConnectionState(OnlineConnectionState.ONLINE);
         this.hasConnectedSuccessfully = true;
     }
@@ -442,7 +442,6 @@ public class OnlineConnectionManager {
         if (onlineFriend == null) {
             return;
         }
-        Vape.INSTANCE.getFriendManager().removeFriend(onlineFriend.getExternalFriend());
         Vape.INSTANCE.getOnlineFriendManager().removeFriend(onlineFriend);
     }
 
@@ -553,7 +552,7 @@ public class OnlineConnectionManager {
     public void setConnectionState(OnlineConnectionState onlineConnectionState) {
         if (onlineConnectionState == OnlineConnectionState.OFFLINE && this.connectionState != onlineConnectionState) {
             Vape.INSTANCE.getOnlineManager().clearOnlineState();
-            ClientSettings.getFrame(OnlineFriendsFrame.class).refreshOnlineData();
+            ClientSettings.UI_EXECUTOR.execute(() -> ClientSettings.getFrame(OnlineFriendsFrame.class).refreshOnlineData());
         }
         this.connectionState = onlineConnectionState;
         ClientSettings.UI_EXECUTOR.execute(() -> OnlineConnectionManager.updateConnectionStateUi(onlineConnectionState));

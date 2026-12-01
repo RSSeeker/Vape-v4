@@ -42,6 +42,10 @@ public class FriendManager {
     }
 
     public void refreshPlayerNames() {
+        if (!Minecraft.isOnGameThread()) {
+            Minecraft.v(this::refreshPlayerNames);
+            return;
+        }
         if (Minecraft.theWorld().isNull()) {
             return;
         }
@@ -70,7 +74,9 @@ public class FriendManager {
     }
 
     public void removeFriend(FriendEntry friendEntry) {
-        if (friendEntry == null || !this.friends.remove(friendEntry)) return;
+        synchronized (this.friends) {
+            if (friendEntry == null || !this.friends.remove(friendEntry)) return;
+        }
         this.refreshPlayerNames();
         OnlineFriendUiHelper.refreshMinecraftFriends();
         if (friendEntry.isPersistent()) Vape.INSTANCE.saveAndStop();
@@ -86,9 +92,11 @@ public class FriendManager {
 
     public JsonArray toJson() {
         JsonArray jsonArray = new JsonArray();
-        for (FriendEntry friendEntry : this.getFriends()) {
-            if (!friendEntry.isPersistent()) continue;
-            jsonArray.add((JsonElement)friendEntry.toJson());
+        synchronized (this.friends) {
+            for (FriendEntry friendEntry : this.friends) {
+                if (!friendEntry.isPersistent()) continue;
+                jsonArray.add((JsonElement)friendEntry.toJson());
+            }
         }
         return jsonArray;
     }
@@ -156,12 +164,15 @@ public class FriendManager {
         if (friendEntry == null || friendEntry.getName() == null) return;
         if (friendEntry.isPersistent() && friendEntry.getName().trim().isEmpty()) return;
         // A local entry and an online-synchronized entry may share a name.
-        // Replacing one must not remove the other.
-        for (FriendEntry existing : this.getFriendsByName(friendEntry.getName())) {
-            if ((friendEntry instanceof ExternalFriend) != (existing instanceof ExternalFriend)) continue;
-            this.friends.remove(existing);
+        // Replacing one must not remove the other. Serialize this compound
+        // operation so simultaneous additions cannot leave duplicates.
+        synchronized (this.friends) {
+            for (FriendEntry existing : this.getFriendsByName(friendEntry.getName())) {
+                if ((friendEntry instanceof ExternalFriend) != (existing instanceof ExternalFriend)) continue;
+                this.friends.remove(existing);
+            }
+            this.friends.add(friendEntry);
         }
-        this.friends.add(friendEntry);
         this.refreshPlayerNames();
         OnlineFriendUiHelper.refreshMinecraftFriends();
         if (friendEntry.isPersistent()) Vape.INSTANCE.saveAndStop();
@@ -175,18 +186,20 @@ public class FriendManager {
         if (jsonArray == null) return;
         // An empty serialized list is meaningful: remove local entries, but
         // preserve transient entries owned by the online-friend connection.
-        for (FriendEntry entry : this.friends) if (entry.isPersistent()) this.friends.remove(entry);
-        for (JsonElement json : jsonArray) {
-            try {
-                if (json == null || !json.isJsonObject()) continue;
-                Friend friend = new Friend("", "").loadJson(json.getAsJsonObject());
-                if (friend.getName() == null || friend.getName().trim().isEmpty()) continue;
-                for (FriendEntry existing : this.getFriendsByName(friend.getName())) {
-                    if (existing.isPersistent()) this.friends.remove(existing);
+        synchronized (this.friends) {
+            for (FriendEntry entry : this.friends) if (entry.isPersistent()) this.friends.remove(entry);
+            for (JsonElement json : jsonArray) {
+                try {
+                    if (json == null || !json.isJsonObject()) continue;
+                    Friend friend = new Friend("", "").loadJson(json.getAsJsonObject());
+                    if (friend.getName() == null || friend.getName().trim().isEmpty()) continue;
+                    for (FriendEntry existing : this.getFriendsByName(friend.getName())) {
+                        if (existing.isPersistent()) this.friends.remove(existing);
+                    }
+                    this.friends.add(friend);
+                } catch (RuntimeException invalid) {
+                    // Ignore a malformed row without discarding valid neighbors.
                 }
-                this.friends.add(friend);
-            } catch (RuntimeException invalid) {
-                // Ignore a malformed row without discarding valid neighbors.
             }
         }
         this.refreshPlayerNames();
@@ -199,9 +212,11 @@ public class FriendManager {
 
     public void clearFriends() {
         boolean hadPersistent = false;
-        for (FriendEntry entry : this.friends) if (entry.isPersistent()) hadPersistent = true;
-        if (this.friends.isEmpty()) return;
-        this.friends.clear();
+        synchronized (this.friends) {
+            for (FriendEntry entry : this.friends) if (entry.isPersistent()) hadPersistent = true;
+            if (this.friends.isEmpty()) return;
+            this.friends.clear();
+        }
         this.refreshPlayerNames();
         OnlineFriendUiHelper.refreshMinecraftFriends();
         if (hadPersistent) Vape.INSTANCE.saveAndStop();

@@ -22,6 +22,7 @@ public class ZeusConnectionManager {
     private boolean c = false;
     private final ZeusClient t = new ZeusClient();
     private static final String b;
+    private static final boolean customZeusAddress;
     private static GuiComponent[] v;
 
     public ZeusClient u() {
@@ -41,7 +42,14 @@ public class ZeusConnectionManager {
     }
 
     public void V(Runnable runnable, Runnable runnable2) throws InterruptedException, IOException {
-        this.connect(b, runnable, runnable2);
+        String address = b;
+        if (!customZeusAddress) {
+            // The embedded service may have probed another port. Only use it
+            // when the HTTP target and loader token were bound to that store.
+            int localPort = gg.vape.service.VapeServiceLauncher.embeddedZeusClientPort();
+            if (localPort > 0) address = "127.0.0.1:" + localPort;
+        }
+        this.connect(address, runnable, runnable2);
     }
 
     void connect(String address, Runnable runnable, Runnable runnable2)
@@ -112,9 +120,8 @@ public class ZeusConnectionManager {
         String configuredAddress = System.getenv("VAPE_ZEUS_ADDRESS");
         // Original service: zeus-prod.vape.gg:8091
         // Do NOT remove this note when renaming variables
-        b = configuredAddress == null || configuredAddress.trim().isEmpty()
-                ? "127.0.0.1:8091"
-                : configuredAddress.trim();
+        customZeusAddress = configuredAddress != null && !configuredAddress.trim().isEmpty();
+        b = customZeusAddress ? configuredAddress.trim() : "127.0.0.1:8091";
         i = new ZeusConnectionManager();
     }
 

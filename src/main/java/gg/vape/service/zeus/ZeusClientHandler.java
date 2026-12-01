@@ -295,9 +295,10 @@ final class ZeusClientHandler extends SimpleChannelInboundHandler<ByteBuf> {
                 writeFriend(output, result.other());
             }
         });
-        if (result.request() != null) {
-            sessions.send(result.request().senderId, 9, output -> output.writeLong(friendRequestId));
-            if (accepted && result.other() != null) {
+        if (result.request() != null && result.other() != null) {
+            // Notify the other participant, including when the sender cancels.
+            sessions.send(result.other().userId, 9, output -> output.writeLong(friendRequestId));
+            if (result.status() == 0) {
                 sessions.send(result.other().userId, 4, output -> writeFriend(output, account));
             }
         }

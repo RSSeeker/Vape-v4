@@ -4,20 +4,31 @@ import gg.vape.friend.FriendModel;
 import gg.vape.friend.OnlineFriend;
 import gg.vape.friend.UserModel;
 import gg.vape.friend.ui.OnlineFriendUiHelper;
-import java.util.HashSet;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 public class OnlineFriendManager {
-    private final Set<OnlineFriend> friends = new HashSet<OnlineFriend>();
+    private final Set<OnlineFriend> friends = new CopyOnWriteArraySet<OnlineFriend>();
 
 
     public void removeFriend(OnlineFriend onlineFriend) {
-        this.friends.remove(onlineFriend);
-        OnlineFriendUiHelper.refreshFriendLists();
+        if (onlineFriend == null) return;
+        OnlineFriend existing = onlineFriend.getUser() == null ? onlineFriend : this.getByUser(onlineFriend.getUser());
+        if (existing != null && this.friends.remove(existing)) {
+            if (gg.vape.Vape.INSTANCE.getFriendManager() != null) {
+                gg.vape.Vape.INSTANCE.getFriendManager().removeFriend(existing.getExternalFriend());
+            }
+            OnlineFriendUiHelper.refreshFriendLists();
+        }
     }
 
     public void clearFriends() {
+        if (gg.vape.Vape.INSTANCE.getFriendManager() != null) {
+            for (OnlineFriend friend : this.friends) {
+                gg.vape.Vape.INSTANCE.getFriendManager().removeFriend(friend.getExternalFriend());
+            }
+        }
         this.friends.clear();
         OnlineFriendUiHelper.refreshFriendLists();
     }
@@ -25,7 +36,8 @@ public class OnlineFriendManager {
     @Nullable
     public OnlineFriend getByDisplayName(String displayName) {
         for (OnlineFriend onlineFriend : this.friends) {
-            if (!onlineFriend.getDisplayName().equals(displayName)) continue;
+            if (displayName == null || onlineFriend.getDisplayName() == null
+                    || !onlineFriend.getDisplayName().equalsIgnoreCase(displayName.trim())) continue;
             return onlineFriend;
         }
         return null;
@@ -36,8 +48,7 @@ public class OnlineFriendManager {
     }
 
     public void addFriend(OnlineFriend onlineFriend) {
-        this.friends.add(onlineFriend);
-        OnlineFriendUiHelper.refreshFriendLists();
+        if (onlineFriend != null && this.friends.add(onlineFriend)) OnlineFriendUiHelper.refreshFriendLists();
     }
 
     @Nullable
@@ -48,7 +59,7 @@ public class OnlineFriendManager {
     @Nullable
     public OnlineFriend getByUser(UserModel userModel) {
         for (OnlineFriend onlineFriend : this.friends) {
-            if (onlineFriend.getUser().getId() != userModel.getId()) continue;
+            if (userModel == null || onlineFriend.getUser() == null || onlineFriend.getUser().getId() != userModel.getId()) continue;
             return onlineFriend;
         }
         return null;
