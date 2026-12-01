@@ -81,7 +81,8 @@ implements EventListener {
 
     @EventHandler
     public void onPacketReceive(EventPacketReceive event) {
-        if (!enabled) {
+        // Another listener may already own this packet; do not replay it twice.
+        if (!enabled || event.isCanceled()) {
             return;
         }
         Packet packet = event.getPacket();

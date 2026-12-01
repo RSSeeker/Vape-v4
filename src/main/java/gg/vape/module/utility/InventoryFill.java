@@ -23,6 +23,8 @@ public class InventoryFill
 extends Mod {
     private final AutoClickerTimingState timingState;
     private int lastClickedSlot = -1;
+    // One sampled delay belongs to one click interval, not one render frame.
+    private long nextClickDelayMillis = -1L;
     private final TimerUtil clickTimer = new TimerUtil();
     private final NumberValue cpsValue = NumberValue.create(this, "CPS", "#.#", "", 1.0, 15.0, 20.0);
 
@@ -33,22 +35,23 @@ extends Mod {
 
     @EventHandler
     public final void onPreRenderTick(EventPreRenderTick eventPreRenderTick) {
-        if (!KeyBindingInputState.isLeftButtonDown()) {
-            return;
-        }
-        this.timingState.configureCpsRange((int)((Double)this.cpsValue.getValue() - 1.0), (int)((Double)this.cpsValue.getValue() + 1.0));
-        if (!this.clickTimer.hasTimeElapsed(this.timingState.getNextDelayMillis()) && (Double)this.cpsValue.getValue() < 20.0) {
+        if (!KeyBindingInputState.isLeftButtonDown()
+                || !(KeyboardInput.isKeyDown(160) || KeyboardInput.isKeyDown(161))) {
             return;
         }
         GuiScreen guiScreen = Minecraft.currentScreen();
-        boolean isContainerScreen = guiScreen.isInstance(MappedClasses.Ft);
-        if (isContainerScreen) {
-            boolean isShiftHeld = KeyboardInput.isKeyDown(160) || KeyboardInput.isKeyDown(161);
-            if (isShiftHeld && guiScreen.isNotNull()) {
-                GuiContainer guiContainer = new GuiContainer(guiScreen);
-                this.clickHoveredSlot(guiContainer);
-            }
+        if (guiScreen == null || guiScreen.isNull() || !guiScreen.isInstance(MappedClasses.Ft)) {
+            return;
         }
+        if (this.nextClickDelayMillis < 0L) {
+            double cps = this.cpsValue.getValue();
+            this.timingState.configureCpsRange((int)(cps - 1.0), (int)(cps + 1.0));
+            this.nextClickDelayMillis = this.timingState.getNextDelayMillis();
+        }
+        if (!this.clickTimer.hasTimeElapsed(this.nextClickDelayMillis)) {
+            return;
+        }
+        this.clickHoveredSlot(new GuiContainer(guiScreen));
     }
 
 
@@ -81,6 +84,7 @@ extends Mod {
                 this.lastClickedSlot = hoveredSlotIndex;
             }
             this.clickTimer.reset();
+            this.nextClickDelayMillis = -1L;
         }
     }
 }

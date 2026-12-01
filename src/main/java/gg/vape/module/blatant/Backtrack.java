@@ -346,6 +346,11 @@ extends Mod {
                 this.queuedPackets.clear();
             }
         }
+        // Drain our own earlier due packets, but never independently retain a
+        // packet already claimed by KnockbackDelay or another listener.
+        if (event.isCanceled()) {
+            return;
+        }
         this.promotePendingTarget();
         if (event.getWorld().isNull() || event.getThePlayer().isNull()) {
             this.flushQueuedPackets();

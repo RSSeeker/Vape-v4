@@ -8,6 +8,7 @@ import gg.vape.event.impl.EventMotion;
 import gg.vape.event.impl.EventPrePlayerTick;
 import gg.vape.event.impl.EventPreTick;
 import gg.vape.event.impl.EventRender3D;
+import gg.vape.event.impl.EventWorldChange;
 import gg.vape.event.impl.SyntheticAttackRequestEvent;
 import gg.vape.input.AttackKeyController;
 import gg.vape.input.InputEventDispatcher;
@@ -67,6 +68,8 @@ import gg.vape.wrapper.impl.PlayerControllerMP;
 import gg.vape.wrapper.impl.RayTraceResult;
 import gg.vape.wrapper.impl.TitledScreen;
 import gg.vape.wrapper.impl.Vec3;
+import gg.vape.wrapper.impl.World;
+import gg.vape.wrapper.impl.WorldClient;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -93,10 +96,11 @@ extends Mod {
     private final BooleanValue limitToItems;
     public final ModeOption yawMode;
     private final RotationControlClaim rotationClaim;
-    private EntityLivingBase target = null;
+    // Targeting is updated on the game thread but read by the clicker worker.
+    private volatile EntityLivingBase target = null;
     private static SilentAuraClicker clicker;
     private final RandomValue breakBlocksDelay;
-    private boolean readyToAttack;
+    private volatile boolean readyToAttack;
     public final ModeOption ringMode;
     private final BooleanValue requireMouseDown;
     private final LimitValue allowedItems;
@@ -114,8 +118,8 @@ extends Mod {
     private final BooleanValue breakBlocksWhitelist;
     public final BooleanValue disableOnDeath;
     private final SilentAuraAimJitter zJitter;
-    private boolean breakingBlocks;
-    private boolean toggledOff = false;
+    private volatile boolean breakingBlocks;
+    private volatile boolean toggledOff = false;
     public final ModeOption boxMode;
     public final NumberValue extraSwingDistance = NumberValue.createWithDescription(this, "Extra swing distance", "#.#", "", 0.0, 1.0, 3.0, "Extra distance past attack range at which aura will begin to engage, before attacking");
     private final BooleanValue breakBlocks;
@@ -418,7 +422,7 @@ extends Mod {
     }
 
     public boolean canAttack() {
-        if (Minecraft.theWorld().isNull()) {
+        if (!this.isEnabled() || this.toggledOff || Minecraft.theWorld().isNull()) {
             return false;
         }
         if (!this.isAttackCooldownReady()) {
@@ -444,29 +448,67 @@ extends Mod {
      *  and broadcasts the swing packet so other players see it. */
     @EventHandler(priority = EventPriority.HIGH)
     public void onSyntheticAttack(SyntheticAttackRequestEvent event) {
-        if (event.getSource() == this) {
+        if (!ForgeVersion.MC_1_7_10.L() || clicker == null
+                || event.getSource() != clicker || event.isCanceled()) {
             return;
         }
-        if (!ForgeVersion.MC_1_7_10.L()) {
-            return;
-        }
+        // Only the aura's own clicker may use the direct-target route. A
+        // stale request must not fall through to an unrelated crosshair click.
+        event.setCancelled(true);
         EntityLivingBase target = this.target;
-        if (!this.isEnabled() || target == null || target.isNull()
-                || !this.readyToAttack || !this.isInRange(target)) {
+        EntityPlayerSP player = Minecraft.thePlayer();
+        WorldClient world = Minecraft.theWorld();
+        if (!this.isLegacyAttackValid(target, player, world)) {
             return;
         }
-        EntityPlayerSP player = Minecraft.thePlayer();
-        if (player.isNull()) {
+        PlayerControllerMP controller = Minecraft.playerController();
+        // Recheck after obtaining the controller: this handler runs on the
+        // clicker worker and the target or input can change during validation.
+        if (controller == null || controller.isNull()
+                || !this.isLegacyAttackValid(target, player, world)) {
             return;
         }
         player.swingItem();
-        PlayerControllerMP controller = Minecraft.playerController();
-        if (controller != null && controller.isNotNull()) {
-            controller.attackEntity(player, target);
-        }
-        event.setCancelled(true);
+        controller.attackEntity(player, target);
     }
 
+    private boolean isLegacyAttackValid(EntityLivingBase target, EntityPlayerSP player, WorldClient world) {
+        if (!this.isEnabled() || this.toggledOff || this.breakingBlocks
+                || gg.vape.module.none.ClientSettings.INSTANCE == null
+                || !gg.vape.module.none.ClientSettings.INSTANCE.isInputEnabled()
+                || !InputEventDispatcher.getInstance().getFocusState().isFocused()
+                || Minecraft.currentScreen().isNotNull() || world == null || world.isNull()
+                || target == null || target.isNull() || this.target != target || !this.readyToAttack
+                || player == null || player.isNull()
+                || Minecraft.theWorld().getObject() != world.getObject()
+                || Minecraft.thePlayer().getObject() != player.getObject()) {
+            return false;
+        }
+        return belongsToWorld(target, player, world) && this.isInRange(target)
+                && (!this.requireMouseDown.getEffectiveValue() || isPhysicalAttackHeld());
+    }
+
+    private static boolean belongsToWorld(EntityLivingBase target, EntityPlayerSP player, WorldClient world) {
+        World targetWorld = target.getWorld();
+        World playerWorld = player.getWorld();
+        return targetWorld != null && playerWorld != null
+                && targetWorld.getObject() == world.getObject()
+                && playerWorld.getObject() == world.getObject();
+    }
+
+    private static boolean isPhysicalAttackHeld() {
+        try {
+            return ClientSettings.isKeyBindingDown(Minecraft.gameSettings().F());
+        } catch (IllegalArgumentException unsupportedBinding) {
+            return false;
+        }
+    }
+
+    @EventHandler
+    public void onWorldChange(EventWorldChange event) {
+        this.readyToAttack = false;
+        this.target = null;
+    }
 
     public boolean canClickAttack() {
         if (ForgeVersion.MC_1_12_2.d() && this.perfectSwing.getEffectiveValue().booleanValue()) {
@@ -594,11 +636,12 @@ extends Mod {
                     this.kissEngine.reset();
                 }
             }
+            // Do not pair a newly selected target with old readiness.
+            this.readyToAttack = false;
             this.target = selectedTarget;
             if (!this.rotationClaim.isOwnedBy(this)) {
                 this.rotationClaim.acquire(this, true);
             }
-            this.readyToAttack = false;
             if (this.rotationController != null) {
                 if (ForgeVersion.MC_1_12_2.d() && this.perfectSwing.getEffectiveValue().booleanValue()) {
                     RayTraceResult rayTrace = RotationManager.INSTANCE.getExtendedReachRayTrace();
@@ -878,8 +921,8 @@ extends Mod {
         this.yawIntegral = 0.0f;
         this.lastRotationMode = null;
         this.kissEngine.reset();
-        this.target = null;
         this.readyToAttack = false;
+        this.target = null;
         if (this.rotationController != null && this.isControllingRotation()) {
             this.rotationController.clearAiRotationMode();
             this.rotationController.setScaleAxesProportionally(true);
@@ -915,6 +958,9 @@ extends Mod {
 
     @Override
     public void onDisable() {
+        this.readyToAttack = false;
+        this.target = null;
+        this.legacyAimLocked = false;
         this.lastRotationMode = null;
         this.kissEngine.reset();
         if (this.rotationController != null) {

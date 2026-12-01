@@ -245,6 +245,19 @@ public class AttackKeyController {
         }
     }
 
+    /** True while this module owns a queued or currently executing tracked click. */
+    public static boolean hasPendingTrackedSyntheticAttacks(Mod module) {
+        synchronized (TRACKED_CLICKS) {
+            for (TrackedClick click : TRACKED_CLICKS) {
+                if (click.owner == module) return true;
+            }
+            for (TrackedClick click : IN_FLIGHT_CLICKS) {
+                if (click.owner == module) return true;
+            }
+            return false;
+        }
+    }
+
     /** Cancel only this module's still-queued click, preserving other key presses. */
     public static void cancelTrackedSyntheticAttacks(Mod module) {
         synchronized (TRACKED_CLICKS) {

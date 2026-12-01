@@ -7,6 +7,7 @@ import gg.vape.event.EventHandler;
 import gg.vape.event.impl.EventKeyPress;
 import gg.vape.event.impl.EventMouseButton;
 import gg.vape.event.impl.EventPreTick;
+import gg.vape.event.impl.EventWorldChange;
 import gg.vape.input.AttackKeyController;
 import gg.vape.input.InputEventDispatcher;
 import gg.vape.mapping.MappedClasses;
@@ -69,7 +70,8 @@ extends Mod {
     public void onTick(EventPreTick event) {
         boolean releasedThisTick = this.releasePendingAttack();
         boolean physicalAttack = this.physicalAttackSinceTick.getAndSet(false);
-        if (event.getThePlayer().isNull()) {
+        if (event.getThePlayer().isNull() || Minecraft.theWorld().isNull()) {
+            this.cancelPendingAttack();
             this.resetMouseOverState();
             this.resetSelectState();
             this.lastHurtTime = 0;
@@ -78,7 +80,7 @@ extends Mod {
         int hurtTime = event.getThePlayer().c$src$I$15a9iwo();
         boolean wasJustHurt = this.lastHurtTime <= 0 && hurtTime > 0;
         this.lastHurtTime = hurtTime;
-        if (this.requireMouseDown.getEffectiveValue().booleanValue() && this.mouseDown && !ClientSettings.isKeyBindingDown(Minecraft.gameSettings().F())) {
+        if (this.requireMouseDown.getEffectiveValue().booleanValue() && this.mouseDown && !this.isPhysicalAttackHeld()) {
             this.mouseDown = false;
             this.resetSelectState();
         }
@@ -87,6 +89,7 @@ extends Mod {
             this.waitingForFirstHit = false;
         }
         if (!this.canAttack(true)) {
+            this.cancelPendingAttack();
             this.resetMouseOverState();
             return;
         }
@@ -109,7 +112,10 @@ extends Mod {
         }
         // A physical click is already pending for the game to consume. Avoid
         // a duplicate in that same input cycle, without a wall-clock delay.
-        if (physicalAttack || releasedThisTick || this.requestInFlight) return;
+        // A press may remain queued after key-up. Avoid accumulating more
+        // synthetic attacks until vanilla consumes the previous one.
+        if (physicalAttack || releasedThisTick || this.requestInFlight
+                || AttackKeyController.hasPendingTrackedSyntheticAttacks(this)) return;
         float cooldownOffset = (float)(-this.extraDelay.getRandomValue()) + this.earlyHitTicks;
         if (validTarget && selectReady && delayReady && this.isAttackReady(cooldownOffset)) {
             this.queueAttack(entity.getObject(), false, cooldownOffset);
@@ -126,35 +132,25 @@ extends Mod {
             release = this.releasePending;
             this.releasePending = false;
         }
-        if (release) AttackKeyController.releaseAttackKey();
+        if (release) AttackKeyController.releaseTrackedAttackKey();
         return release;
     }
 
     private void queueAttack(Object expectedTarget, boolean intentionalMiss, float cooldownOffset) {
         final long epoch;
         final Object playerObject = Minecraft.thePlayer().getObject();
+        final Object worldObject = Minecraft.theWorld().getObject();
         synchronized (this.requestLock) {
             if (this.requestInFlight) return;
             epoch = this.requestEpoch;
             this.requestInFlight = true;
         }
-        AttackKeyController.releaseAttackKey();
-        AttackKeyController.requestValidatedSyntheticAttack(this, () -> {
-            synchronized (this.requestLock) {
-                if (epoch != this.requestEpoch || !this.requestInFlight) return false;
-            }
-            if (!this.isEnabled() || Minecraft.thePlayer().isNull()
-                    || Minecraft.thePlayer().getObject() != playerObject || !this.canAttack(true)
-                    || !this.isSelectFirstHitSatisfied() || !this.isAttackReady(cooldownOffset)) return false;
-            RayTraceResult hit = RotationManager.INSTANCE.getExtendedReachRayTrace();
-            boolean entityHit = hit != null && hit.isNotNull()
-                    && hit.getTypeOfHit().equals(RayTraceResult_type.entity());
-            if (intentionalMiss) return !entityHit;
-            if (!entityHit) return false;
-            Entity entity = hit.getEntity();
-            return entity.isNotNull() && entity.getObject() == expectedTarget
-                    && entity.S() == this.mouseOverTargetId && this.isValidTarget(entity);
-        }, pressed -> {
+        AttackKeyController.releaseTrackedAttackKey();
+        AttackKeyController.requestTrackedSyntheticAttack(this,
+                () -> this.isRequestValid(epoch, playerObject, worldObject, expectedTarget,
+                        intentionalMiss, cooldownOffset, true),
+                () -> this.isRequestValid(epoch, playerObject, worldObject, expectedTarget,
+                        intentionalMiss, cooldownOffset, false), pressed -> {
             boolean releaseLate = false;
             synchronized (this.requestLock) {
                 if (epoch != this.requestEpoch) {
@@ -164,8 +160,45 @@ extends Mod {
                     this.releasePending = pressed;
                 }
             }
-            if (releaseLate) AttackKeyController.releaseAttackKey();
+            if (releaseLate) {
+                AttackKeyController.cancelTrackedSyntheticAttacks(this);
+                AttackKeyController.releaseTrackedAttackKey();
+            }
         });
+    }
+
+    private boolean isRequestValid(long epoch, Object playerObject, Object worldObject,
+                                   Object expectedTarget, boolean intentionalMiss,
+                                   float cooldownOffset, boolean requireInFlight) {
+        synchronized (this.requestLock) {
+            if (epoch != this.requestEpoch || requireInFlight && !this.requestInFlight) return false;
+        }
+        if (!this.isEnabled() || Minecraft.thePlayer().isNull()
+                || Minecraft.thePlayer().getObject() != playerObject || Minecraft.theWorld().isNull()
+                || Minecraft.theWorld().getObject() != worldObject || !this.canAttack(true)
+                || !this.isSelectFirstHitSatisfied() || !this.isAttackReady(cooldownOffset)) return false;
+        RayTraceResult hit = RotationManager.INSTANCE.getExtendedReachRayTrace();
+        boolean entityHit = hit != null && hit.isNotNull()
+                && hit.getTypeOfHit().equals(RayTraceResult_type.entity());
+        if (intentionalMiss) return !entityHit;
+        if (!entityHit) return false;
+        Entity entity = hit.getEntity();
+        return entity != null && entity.isNotNull() && entity.getObject() == expectedTarget
+                && entity.S() == this.mouseOverTargetId && this.mouseOverTimer.hasTimeElapsed(this.mouseOverDelayMs)
+                && this.isValidTarget(entity);
+    }
+
+    /** Invalidate scheduled requests and queued vanilla clicks without touching other owners. */
+    private void cancelPendingAttack() {
+        boolean release;
+        synchronized (this.requestLock) {
+            ++this.requestEpoch;
+            this.requestInFlight = false;
+            release = this.releasePending;
+            this.releasePending = false;
+        }
+        AttackKeyController.cancelTrackedSyntheticAttacks(this);
+        if (release) AttackKeyController.releaseTrackedAttackKey();
     }
 
     private void resetMouseOverState() {
@@ -204,12 +237,22 @@ extends Mod {
         return AttackCooldownUtil.isAttackReady(cooldownOffset);
     }
 
-    private boolean canAttack(boolean requireActivation) {
-        if (Minecraft.currentScreen().isNotNull() || !InputEventDispatcher.getInstance().getFocusState().isFocused()) {
+    private boolean isPhysicalAttackHeld() {
+        try {
+            return ClientSettings.isKeyBindingDown(Minecraft.gameSettings().F());
+        } catch (IllegalArgumentException unsupportedInput) {
             return false;
         }
-        if (requireActivation && (!InputEventDispatcher.getInstance().getFocusState().isFocused()
-                || this.requireMouseDown.getEffectiveValue() && !this.mouseDown)) {
+    }
+
+    private boolean canAttack(boolean requireActivation) {
+        if (Minecraft.currentScreen().isNotNull()
+                || !gg.vape.module.none.ClientSettings.INSTANCE.isInputEnabled()
+                || !InputEventDispatcher.getInstance().getFocusState().isFocused()) {
+            return false;
+        }
+        if (requireActivation && this.requireMouseDown.getEffectiveValue()
+                && (!this.mouseDown || !this.isPhysicalAttackHeld())) {
             return false;
         }
         ItemStack heldItem = Minecraft.thePlayer().getHeldItemHand();
@@ -287,14 +330,19 @@ extends Mod {
         this.physicalAttackSinceTick.set(false);
         this.resetMouseOverState();
         this.resetSelectState();
-        boolean release;
-        synchronized (this.requestLock) {
-            ++this.requestEpoch;
-            this.requestInFlight = false;
-            release = this.releasePending;
-            this.releasePending = false;
-        }
-        if (release) AttackKeyController.releaseAttackKey();
+        this.cancelPendingAttack();
+    }
+
+    @EventHandler
+    public void onWorldChange(EventWorldChange event) {
+        this.cancelPendingAttack();
+        this.mouseDown = false;
+        this.missAttackPending = false;
+        this.earlyHitTicks = 0;
+        this.physicalAttackSinceTick.set(false);
+        this.lastHurtTime = 0;
+        this.resetMouseOverState();
+        this.resetSelectState();
     }
 
     public Triggerbot() {
@@ -360,6 +408,12 @@ extends Mod {
 
 
     private void handleInput(boolean pressed, Event event) {
+        if (!pressed && this.requireMouseDown.getEffectiveValue()) {
+            this.mouseDown = false;
+            this.resetSelectState();
+            this.cancelPendingAttack();
+            return;
+        }
         if (this.requireMouseDown.getEffectiveValue() && pressed && !this.mouseDown) {
             this.mouseDown = true;
             if (this.ignoreActivationClick.getEffectiveValue().booleanValue() && this.canAttack(false)) {

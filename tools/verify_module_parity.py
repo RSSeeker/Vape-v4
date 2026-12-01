@@ -74,6 +74,10 @@ APPROVED_SOURCES = {
 # Reviewed behavioral improvements, module branding edits, and additions.
 # Complete content hashes remain mandatory.
 APPROVED_ENHANCEMENTS = {
+    'gg/vape/utils/network/InboundPingQueue.java': '46bcc16773878ff923dfbbd90ca2e567665bfec39fda2d2e34bcbc00266b73d8',
+    'gg/vape/module/utility/InventoryFill.java': 'b2f73ae124d08f146b1b9e4cb57a60813b0fa758d41f628b6014e71758509ca3',
+    'gg/vape/module/combat/KnockbackDelay.java': '3e641d532e6f2b77b23fe8ba570eca8e826cec740f5032feb9749be239a8f366',
+    'gg/vape/module/blatant/Backtrack.java': 'c960d604768534e8180a0e21d08519d050ec8c7e32ad8d777aed5c56f7e60490',
     'gg/vape/event/impl/EventPostAttack.java': '643261f1dbf26af0d91c9d1fb58770dc4d060fd635ccae1dbaebaa9ce896fc57',
     'gg/vape/event/impl/EventPreAttack.java': 'a8ff3c66dcde7927bf4c54e4b366eeeca3171d4c93c4545cea1925d22c28ef40',
     'gg/vape/mapping/AttackClickCallExprEditor.java': 'ab45199a6e0fe4c1ed265d6d0ced52b21928c0db0883759c63adb810d793fa47',
@@ -116,7 +120,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/config/ProfileDataRetention.java': '39fa81d74a4dc815564bf55a29e6975d57bd55eb48590856f11fbfcb1d6a3f10',
     'gg/vape/config/ProfileModuleSnapshot.java': 'aa746429d4bb6c46d0d1cb7f97a6f477537cd3ad35b159ab3589f9eb8d6ce66c',
     'gg/vape/config/ProfileSnapshot.java': 'a7183b6307116f4651bc385c60a87aa3767657e69f16520861cb565249991f55',
-    'gg/vape/input/AttackKeyController.java': 'a49d8ba00b8d8dcaca64c0d961d70bd564720a5b37fd9a745a2621c15fcb85c2',
+    'gg/vape/input/AttackKeyController.java': 'dcdddbeabcc75b8ae82c30a50116ab8dcf52d2f00b0e8e75d06d0df2fe6a8c3e',
     'gg/vape/input/BindCaptureTask.java': 'fd3a313158d0f57ab9242d27c934747399171e87cb03e4ad7272f3b920c05448',
     'gg/vape/input/BindCaptureThread.java': '4b051bad018cb68f2e479c5d8260d1eef3039c7d00e2429f4c593b5e9dd852ee',
     'gg/vape/manager/ExtensionManager.java': '5857e34e02e964c81b9b7bb73a12a98dedeacf4613c50fdeb42b53edef06b5e2',
@@ -129,8 +133,8 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/module/combat/AimAssist.java': 'c0c85d176435021790cfa0ccd3ac23aaaae29b1a8a36cc6464b70be0218ffae4',
     'gg/vape/module/combat/AutoMace.java': '775f5dc26feb229f18115366f93b4d77cd8b6533c99fad70d39ecee95c48c026',
     'gg/vape/module/combat/HitSwap.java': '1fe846f3eb3302fb2622d2d9798012994bb18d5f31db9a1719c3b5e5494def33',
-    'gg/vape/module/combat/SilentAura.java': '9bf061d1b83bb82ab47cef324a7c891072fecd348a5fefb3251f994516843662',
-    'gg/vape/module/combat/Triggerbot.java': 'd37a17286702e207f66df74a5926844075d304daea622f288e1cd6109983b37a',
+    'gg/vape/module/combat/SilentAura.java': '3125c8cc9f2a67ec5fb676c0daf39ec95bf4073a0cd69e01562740d1c44a6107',
+    'gg/vape/module/combat/Triggerbot.java': '67251799bbddb7b5a70036dc6eeae7b71d20fd927352012423b6f77221f972c9',
     'gg/vape/module/combat/aimassist/AimAssistKissSubModule.java': '31ff65af290fb0af673f23383a362eb9e71321dfd30be131456560565062247c',
     'gg/vape/module/combat/aimassist/AimAssistRotationSubModule.java': '5b88bc458a7ee1c3034c50cbfb1a0c4403a2bacdd51a7d6a041b3f2fc3aa38bf',
     'gg/vape/module/combat/aimassist/SimpleAimMath.java': 'eccd3ca08cf1a9586d2307313c6b2fb25025c6f6cdcfdceaa17a5fc0b113d598',
@@ -338,6 +342,9 @@ JAVA_ADDITIONS = {
     'gg/vape/utils/render/WorldOverlayGlState.java',
 }
 JAVA_ADDED_CLASSES = {
+    'gg/vape/module/combat/KnockbackDelay$1.class',
+    'gg/vape/module/combat/KnockbackDelay$HeldBatch.class',
+    'gg/vape/module/combat/KnockbackDelay$HeldPacket.class',
     'gg/vape/input/AttackClickContext$Frame.class',
     'gg/vape/input/AttackClickContext.class',
     'gg/vape/input/AttackKeyController$ObservedConsumption.class',
