@@ -76,7 +76,7 @@ APPROVED_SOURCES = {
 APPROVED_ENHANCEMENTS = {
     # Modern Freecam terrain, camera snapshot and lifecycle hooks.
     'gg/vape/mapping/MappedClasses.java': 'c06fecb079e33aa6d2d418724651960461266e482279f462c33f2e13980c4b8f',
-    'gg/vape/module/render/Freecam.java': 'e0e893a2aa17820cb9392481114ccbad486f8418573caec7e0e0a425f9e5dd79',
+    'gg/vape/module/render/Freecam.java': '284eb2a10fa7186a7579cd995f097588674277a303a891a6a585c1fe4d3b6185',
     'gg/vape/mapping/FreecamCameraStateMappingTask.java': '4e0b7bacf604213e473220abc1470bee9604cca8a2ff903648ee0f6732453d43',
     'gg/vape/mapping/FreecamOptionsMappingTask.java': '6a1313dc3beeac641939781c2b8fb6858b75d1069586cc52b38b5a937eede86e',
     'gg/vape/mapping/FreecamTerrainGraphMappingTask.java': 'a5849ca5c6c6b92432c4a5c386a07c139ed23ddbf487bd879139156c37dd9d46',
@@ -126,7 +126,8 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/wrapper/impl/ActiveRenderInfo.java': '8fe653e54680627d469460e433cbdf86199a8ef1606006f4422858b96beb7b34',
     'gg/vape/unmap/ModBendable.java': 'd1e296db0a3742cd31ae944d49d9a187bb20de7d41b391c02c6dd7b68188f625',
     'gg/vape/module/render/hud/FreeLookHudModule.java': 'ba033254cc58055eba87c1b51f6434802cfabcc0c21896ae2f503eca078824b9',
-    'gg/vape/module/render/freecam/FreecamModernController.java': '1da8691db77254cc3f17718af1d74c8edb382adc87e33da80daf5f62510f1f24',
+    'gg/vape/module/render/freecam/FreecamModernController.java': 'c5d92fe9d95bce473779b3637accc1ddd4a8e72be645a791c502394bb8e99f2e',
+    'gg/vape/module/render/freecam/FreecamLegacyController.java': 'e6531141bb8ddb3bdb83c4a4ad7fc655398482584e7a673caf00996a1462461a',
     'gg/vape/mapping/mappings/MEntityRenderer.java': '53a2b4abbeeee379d32d247defecb88a5001ab524919d0fdbdc3b67ecb1a3395',
     'gg/vape/mapping/mappings/MActiveRenderInfo.java': '0602cf50a331a02d97786f16f71b465cc7f0e5d9ce2a3933aa1fc0a8f08c2649',
     'gg/vape/event/impl/EventRender2D.java': '83962bdcb1f32cc996189f4f3a9e5f0201235afa0556af3de7ba26451bd5a98f',

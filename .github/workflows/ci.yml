@@ -211,6 +211,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & python -B -X utf8 tools/tests/run_freelook_input_profile_tests.py --gson $gson[0].FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & python -B -X utf8 tools/tests/run_freecam_lifecycle_tests.py --gson $gson[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & python -B -X utf8 tools/tests/run_freecam_real_integration_tests.py --gson $gson[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $javassistRoot = Join-Path $gradleHome 'caches/modules-2/files-2.1/org.javassist/javassist/3.29.2-GA'
           $javassist = @(Get-ChildItem -Path $javassistRoot -Filter 'javassist-3.29.2-GA.jar' -File -Recurse)
           $asmRoot = Join-Path $gradleHome 'caches/modules-2/files-2.1/org.ow2.asm/asm/9.7.1'

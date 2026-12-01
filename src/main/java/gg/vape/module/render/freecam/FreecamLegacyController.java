@@ -28,7 +28,9 @@ public class FreecamLegacyController
 extends FreecamController<Freecam> {
     @EventHandler
     public void onTick(EventPreTick event) {
-        if (Minecraft.theWorld().isNull() || Minecraft.thePlayer().isNull() || Minecraft.thePlayer().w$src$F$15l9epb() <= 0.0f) {
+        if (Minecraft.theWorld().isNull() || Minecraft.thePlayer().isNull()
+                || Minecraft.thePlayer().w$src$F$15l9epb() <= 0.0f
+                || !this.module.initializationPending && !this.module.isLegacyContextCurrent()) {
             this.module.setEnabled(false, false);
         }
         if (this.module.disableRequested) {
@@ -53,7 +55,7 @@ extends FreecamController<Freecam> {
 
     @EventHandler(priority=EventPriority.LOWEST)
     public void onPacketSend(EventPacketSend event) {
-        if (this.module.fakePlayer == null) {
+        if (this.module.fakePlayer == null || !this.module.isLegacyContextCurrent()) {
             return;
         }
         if (this.module.bypassPacket != null && event.getPacketInstance().equals(this.module.bypassPacket)) {
@@ -81,8 +83,10 @@ extends FreecamController<Freecam> {
         return C06PacketPlayerPositionLook.create(this.module.fakePlayer.z(), this.module.fakePlayer.N(), this.module.fakePlayer.h(), this.module.fakePlayer.J(), this.module.fakePlayer.V(), this.module.fakePlayer.b$src$Z$fqlxe4());
     }
 
-    private void applyGhostPositionLookLater(PlayerPositionLookPacketModern packet) {
-        this.applyGhostPositionLook(packet);
+    private void applyGhostPositionLookLater(PlayerPositionLookPacketModern packet, EntityOtherPlayerMP expectedFake) {
+        if (this.module.fakePlayer == expectedFake && this.module.isLegacyContextCurrent()) {
+            this.applyGhostPositionLook(packet);
+        }
     }
 
     private C06PacketPlayerPositionLook buildLookOnlyPacket() {
@@ -134,7 +138,7 @@ extends FreecamController<Freecam> {
 
     @EventHandler
     public void onPacketReceive(EventPacketReceive event) {
-        if (this.module.fakePlayer == null) {
+        if (this.module.fakePlayer == null || !this.module.isLegacyContextCurrent()) {
             return;
         }
         Packet packet = event.getPacket();
@@ -143,7 +147,8 @@ extends FreecamController<Freecam> {
             PlayerPositionLookPacketModern positionLookPacket = new PlayerPositionLookPacketModern(packet.getObject());
             event.setCancelled(true);
             if (ForgeVersion.MC_1_8_9.d()) {
-                Minecraft.v(() -> this.applyGhostPositionLookLater(positionLookPacket));
+                EntityOtherPlayerMP expectedFake = this.module.fakePlayer;
+                Minecraft.v(() -> this.applyGhostPositionLookLater(positionLookPacket, expectedFake));
             } else {
                 this.applyGhostPositionLook(positionLookPacket);
             }
@@ -164,6 +169,7 @@ extends FreecamController<Freecam> {
 
     @EventHandler
     public void onPreLivingTravel(EventPreLivingTravel event) {
+        if (this.module.disableRequested || !this.module.isLegacyContextCurrent()) return;
         EntityPlayerSP player = Minecraft.thePlayer();
         double horizontalSpeed = (Double)this.module.horizontalSpeed.getValue() / 5.0 * (ClientSettings.isPhysicalKeyDown(Minecraft.gameSettings().r()) ? 2.0 : 1.0);
         double verticalSpeed = (Double)this.module.verticalSpeed.getValue() / 5.0 * (ClientSettings.isPhysicalKeyDown(Minecraft.gameSettings().r()) ? 2.0 : 1.0);

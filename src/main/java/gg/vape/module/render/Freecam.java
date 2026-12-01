@@ -1,5 +1,6 @@
 package gg.vape.module.render;
 
+import gg.vape.Vape;
 import gg.vape.config.ClientSettings;
 import gg.vape.event.EventBus;
 import gg.vape.input.KeyboardInput;
@@ -41,11 +42,15 @@ extends Mod {
     public final RotationControlClaim rotationClaim = SharedModuleControlClaims.rotation;
     public double lastReportedZ;
     public boolean initializationPending;
-    public boolean disableRequested;
+    // The requested state is visible immediately, while game objects are
+    // cleaned up by the controller on the next client tick.
+    public volatile boolean disableRequested;
     public EntityOtherPlayerMP fakePlayer;
     public final NumberValue horizontalSpeed;
     public Object bypassPacket;
     public int fakeEntityId;
+    private Object legacyWorld;
+    private Object legacyPlayer;
 
     public boolean shouldCancelPacket(Packet packet) {
         if (UseEntityPacketBridge.isUseEntityPacket(packet) && !this.allowInteracting.getEffectiveValue().booleanValue()) {
@@ -61,6 +66,8 @@ extends Mod {
     }
 
     public void spawnLegacyFakePlayer() {
+        this.legacyWorld = Minecraft.theWorld().getObject();
+        this.legacyPlayer = Minecraft.thePlayer().getObject();
         this.fakePlayer = PlayerSimulationUtil.y();
         this.fakePlayer.M(0.0f);
         this.fakePlayer.k$src$V$5315b7(0.0f);
@@ -89,11 +96,31 @@ extends Mod {
     public void removeFakePlayer() {
         int reservedId = this.fakeEntityId;
         try {
-            if (reservedId != 0 && this.fakePlayer != null && Minecraft.theWorld().isNotNull()) {
+            if (reservedId != 0 && this.fakePlayer != null && Minecraft.theWorld().isNotNull()
+                    && Minecraft.theWorld().V(reservedId).getObject() == this.fakePlayer.getObject()) {
+                // On modern versions removal is by ID. Do not remove a real
+                // entity if the world has already reused the reserved ID.
                 Minecraft.theWorld().M(this.fakePlayer);
             }
         } finally {
             if (reservedId != 0) ClientSettings.releaseReservedEntityId(reservedId);
+            this.fakeEntityId = 0;
+            this.fakePlayer = null;
+        }
+    }
+
+    public boolean isLegacyContextCurrent() {
+        return this.legacyWorld != null && this.legacyPlayer != null
+                && Minecraft.theWorld().getObject() == this.legacyWorld
+                && Minecraft.thePlayer().getObject() == this.legacyPlayer;
+    }
+
+    private void discardLegacyFakePlayer() {
+        if (this.legacyWorld != null && Minecraft.theWorld().getObject() == this.legacyWorld) {
+            this.removeFakePlayer();
+        } else {
+            // The ghost belongs to an old world; only release the reservation.
+            if (this.fakeEntityId != 0) ClientSettings.releaseReservedEntityId(this.fakeEntityId);
             this.fakeEntityId = 0;
             this.fakePlayer = null;
         }
@@ -112,8 +139,11 @@ extends Mod {
 
     @Override
     public void onDisable() {
-        this.controller.onDisable();
-        EventBus.getInstance().unregisterListener(this.controller);
+        try {
+            this.controller.onDisable();
+        } finally {
+            EventBus.getInstance().unregisterListener(this.controller);
+        }
     }
 
     public Freecam() {
@@ -131,14 +161,33 @@ extends Mod {
         this.controller = ForgeVersion.MC_1_21_11.d() ? new FreecamModernController(this) : new FreecamLegacyController(this);
     }
 
-    public void completeDisable() {
-        this.disableRequested = false;
-        if (this.fakePlayer != null) {
-            this.restorePlayerFromFake();
+    /** Complete a still-requested disable on the client tick thread. */
+    public synchronized void completeDisable() {
+        // A profile switch or a second toggle can cancel a pending disable
+        // before the controller gets its next tick. Never tear down that session.
+        if (!this.disableRequested || !super.isEnabled()) return;
+        boolean legacy = this.controller instanceof FreecamLegacyController;
+        try {
+            if (legacy && this.fakePlayer != null && this.isLegacyContextCurrent()) {
+                this.restorePlayerFromFake();
+            }
+        } finally {
+            try {
+                if (legacy) this.discardLegacyFakePlayer();
+            } finally {
+                try {
+                    // Modern cleanup is owned by its controller. It must not
+                    // copy a fake body into a new player after a respawn.
+                    super.setEnabled(false, false);
+                } finally {
+                    this.disableRequested = false;
+                    this.initializationPending = false;
+                    this.legacyWorld = null;
+                    this.legacyPlayer = null;
+                    this.rotationClaim.release(this);
+                }
+            }
         }
-        super.setEnabled(false, false);
-        this.fakePlayer = null;
-        this.rotationClaim.release(this);
     }
 
     @Override
@@ -174,11 +223,7 @@ extends Mod {
         player.E(this.fakePlayer.t(), this.fakePlayer.q(), this.fakePlayer.T());
         player.E(this.positionUpdateTicks);
         player.z(false);
-        if (this.fakeEntityId != 0) {
-            Minecraft.theWorld().M(this.fakePlayer);
-            ClientSettings.releaseReservedEntityId(this.fakeEntityId);
-            this.fakeEntityId = 0;
-        }
+        this.removeFakePlayer();
     }
 
     public void updateLegacyFakePlayerMovement() {
@@ -200,11 +245,45 @@ extends Mod {
     }
 
     @Override
-    public void setEnabled(boolean enabled, boolean bypassVisibilityCheck) {
+    public synchronized boolean isEnabled() {
+        return super.isEnabled() && !this.disableRequested;
+    }
+
+    @Override
+    public boolean k() {
+        return this.isEnabled();
+    }
+
+    @Override
+    public void toggle() {
+        if (this.isRequiresBind() && this.getBind().usesOwnKeybindStorage()
+                && this.getBind().getBoundInputs().isEmpty()) return;
+        this.setEnabled(!this.isEnabled());
+    }
+
+    @Override
+    public synchronized void setEnabled(boolean enabled, boolean bypassVisibilityCheck) {
         if (enabled) {
-            super.setEnabled(enabled, bypassVisibilityCheck);
-        } else {
+            if (super.isEnabled()) {
+                if (this.disableRequested) {
+                    if (!bypassVisibilityCheck && !this.isVisible()) {
+                        // Preserve Mod's hidden-module warning without
+                        // reinitializing the still-live controller.
+                        super.setEnabled(true, false);
+                        return;
+                    }
+                    this.disableRequested = false;
+                    Vape.INSTANCE.saveAndStop();
+                }
+                return;
+            }
+            this.disableRequested = false;
+            super.setEnabled(true, bypassVisibilityCheck);
+        } else if (super.isEnabled() && !this.disableRequested) {
             this.disableRequested = true;
+            // A snapshot/profile switch must observe the requested state even
+            // if Minecraft is paused and has not yet delivered a cleanup tick.
+            Vape.INSTANCE.saveAndStop();
         }
     }
 

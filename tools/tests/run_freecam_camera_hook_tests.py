@@ -27,7 +27,7 @@ STUBS = {
     "gg/vape/wrapper/impl/MovementInput.java": "package gg.vape.wrapper.impl; public class MovementInput {public void B(float f){}public void M(float f){}public void V(boolean b){}public void setCancelled(boolean b){}public Input getFreecamInput(){return new Input();}public static class Input {public void setSprinting(boolean b){}}}",
     "gg/vape/wrapper/impl/GameProfile.java": "package gg.vape.wrapper.impl; import java.util.UUID; public class GameProfile {public static GameProfile create(UUID id,String s){return new GameProfile();}}",
     "gg/vape/wrapper/impl/EntityOtherPlayerMP.java": """package gg.vape.wrapper.impl; import java.util.UUID;public class EntityOtherPlayerMP {
-        public static EntityOtherPlayerMP create(World w,GameProfile p){return new EntityOtherPlayerMP();}public boolean isNull(){return false;}public boolean M$src$Z$ff28xj(){return false;}
+        public static EntityOtherPlayerMP create(World w,GameProfile p){return new EntityOtherPlayerMP();}public Object getObject(){return this;}public boolean isNull(){return false;}public boolean M$src$Z$ff28xj(){return false;}
         public void M(EntityPlayerSP p,boolean b){}public void Q(int i){}public void y(UUID u){}public void t(double x,double y,double z,float a,float b){}
         public void n(double d){}public void w(double d){}public void A(double d){}public void C(double d){}public void L(double d){}public void s(double d){}
         public void H(float f){}public void D(float f){}public void z(float f){}public void o(float f){}public void C(float f){}public void l(float f){}public void U(boolean b){}public void E(double a,double b,double c){} }
@@ -50,8 +50,8 @@ STUBS = {
         public KeyBinding x$src$Lgg_vape_wrapper_impl_KeyBinding_$1cf7isg(){return key();}public KeyBinding g$src$Lgg_vape_wrapper_impl_KeyBinding_$qqn5n3(){return key();}
         public KeyBinding O(){return key();}public KeyBinding d$src$Lgg_vape_wrapper_impl_KeyBinding_$adn2z0(){return key();}public KeyBinding r(){return key();}}
     """,
-    "gg/vape/wrapper/impl/Minecraft.java": """package gg.vape.wrapper.impl;public class Minecraft {public static EntityPlayerSP player;public static MouseHandler mouse;public static ActiveRenderInfo camera;public static GameSettings settings;public static Object world;
-        public static void reset(){player=new EntityPlayerSP();mouse=new MouseHandler();camera=new ActiveRenderInfo();settings=new GameSettings();world=new Object();}public static EntityPlayerSP thePlayer(){return player;}public static World theWorld(){return new World(world);}
+    "gg/vape/wrapper/impl/Minecraft.java": """package gg.vape.wrapper.impl;public class Minecraft {public static EntityPlayerSP player;public static MouseHandler mouse;public static ActiveRenderInfo camera;public static GameSettings settings;public static Object world;public static int playerReads,worldReads;
+        public static void reset(){player=new EntityPlayerSP();mouse=new MouseHandler();camera=new ActiveRenderInfo();settings=new GameSettings();world=new Object();playerReads=worldReads=0;}public static EntityPlayerSP thePlayer(){playerReads++;return player;}public static World theWorld(){worldReads++;return new World(world);}
         public static Screen currentScreen(){return new Screen();}public static MouseHandler s(){return mouse;}public static GameSettings gameSettings(){return settings;}
         public static Renderer m$src$Lgg_vape_wrapper_impl_EntityRenderer_$13begmf(){return new Renderer();}public static class Screen {public boolean isNotNull(){return false;}public boolean isNull(){return true;}}
         public static class Renderer {public ActiveRenderInfo l(){return camera;}}}

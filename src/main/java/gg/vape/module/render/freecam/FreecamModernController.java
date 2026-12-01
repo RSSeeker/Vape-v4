@@ -150,8 +150,10 @@ extends FreecamController<Freecam> {
             this.module.removeFakePlayer();
             return;
         }
-        if (this.module.fakePlayer != null && (this.module.fakePlayer.M$src$Z$ff28xj() || this.module.fakeEntityId == 0 || Minecraft.theWorld().V(this.module.fakeEntityId).isNull())) {
-            ClientSettings.releaseReservedEntityId(this.module.fakeEntityId);
+        if (this.module.fakePlayer != null && (this.module.fakePlayer.M$src$Z$ff28xj()
+                || this.module.fakeEntityId == 0
+                || Minecraft.theWorld().V(this.module.fakeEntityId).getObject() != this.module.fakePlayer.getObject())) {
+            if (this.module.fakeEntityId != 0) ClientSettings.releaseReservedEntityId(this.module.fakeEntityId);
             this.module.fakeEntityId = 0;
             this.module.fakePlayer = null;
         }
@@ -220,8 +222,6 @@ extends FreecamController<Freecam> {
             this.module.setEnabled(false, false);
         }
         if (this.module.disableRequested) {
-            this.restorePlayerView();
-            this.removeSessionFakePlayer();
             this.module.completeDisable();
             return;
         }
@@ -290,8 +290,9 @@ extends FreecamController<Freecam> {
         this.capturedWorld = null;
         this.capturedPlayer = null;
         this.rotationSaved = false;
+        // Profile loading may enable the module off-thread. Capture the game
+        // world and player in onTick instead of reading them from that thread.
         this.module.initializationPending = true;
-        this.captureState();
     }
 
     private void updateMouseLook() {
@@ -442,15 +443,20 @@ extends FreecamController<Freecam> {
 
     @Override
     public void onDisable() {
-        this.restoreViewBobbing();
-        this.restorePlayerRotation();
-        this.removeSessionFakePlayer();
-        this.active = false;
-        this.rotationSaved = false;
-        this.capturedWorld = null;
-        this.capturedPlayer = null;
-        this.module.initializationPending = false;
-        this.module.disableRequested = false;
+        try {
+            this.restoreViewBobbing();
+            this.restorePlayerView();
+        } finally {
+            try {
+                this.removeSessionFakePlayer();
+            } finally {
+                this.active = false;
+                this.rotationSaved = false;
+                this.capturedWorld = null;
+                this.capturedPlayer = null;
+                this.module.initializationPending = false;
+            }
+        }
     }
 
     private boolean isMovementKey(Object keyBindingHandle) {

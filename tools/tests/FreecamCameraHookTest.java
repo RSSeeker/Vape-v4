@@ -19,6 +19,10 @@ public final class FreecamCameraHookTest {
         Freecam module = new Freecam();
         FreecamModernController controller = new FreecamModernController(module);
         controller.onEnable();
+        check(module.initializationPending && Minecraft.worldReads == 0 && Minecraft.playerReads == 0,
+                "enabling does not read game state before the client tick");
+        check(!controller.isCameraActive(), "camera stays inactive until state is captured");
+        controller.onTick(new EventPreTick());
         Minecraft.mouse.x = 10; Minecraft.mouse.y = 5;
         controller.onPreRenderTick(new EventPreRenderTick());
         float bodyYaw = Minecraft.player.yaw, bodyPitch = Minecraft.player.pitch;
@@ -88,6 +92,7 @@ public final class FreecamCameraHookTest {
         Freecam module = new Freecam();
         FreecamModernController controller = new FreecamModernController(module);
         controller.onEnable();
+        controller.onTick(new EventPreTick());
         Minecraft.player = new gg.vape.wrapper.impl.EntityPlayerSP();
         Minecraft.player.yaw = 123; Minecraft.player.pitch = -30;
         int writes = Minecraft.player.writes;
@@ -99,10 +104,12 @@ public final class FreecamCameraHookTest {
         check(Minecraft.player.writes == writes && Minecraft.player.yaw == 123 && Minecraft.player.pitch == -30,
                 "cleanup never writes old rotation to the replacement player");
         Minecraft.reset(); module = new Freecam(); controller = new FreecamModernController(module); controller.onEnable();
+        controller.onTick(new EventPreTick());
+        int priorRemovals = module.removals;
         module.fakeEntityId = 77; module.fakePlayer = new gg.vape.wrapper.impl.EntityOtherPlayerMP();
         Minecraft.world = new Object();
         controller.onDisable();
-        check(module.removals == 0 && module.fakePlayer == null && module.fakeEntityId == 0
+        check(module.removals == priorRemovals && module.fakePlayer == null && module.fakeEntityId == 0
                 && gg.vape.config.ClientSettings.released == 77,
                 "a fake from an old world is discarded without removing it from the replacement world");
     }
