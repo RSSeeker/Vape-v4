@@ -65,6 +65,17 @@ public final class FreecamTerrainInjectionTest {
         }
         check(FreecamTerrainGraphMappingTask.graphUpdate(Class.forName("fixture.AmbiguousGraph"), camera, frustum) == null,
                 "ambiguous graph layouts are rejected rather than guessed");
+        Class<?> sodiumRenderer = Class.forName("fixture.SodiumRenderer");
+        Class<?> modernManager = Class.forName("fixture.SodiumModernManager");
+        Class<?> legacyManager = Class.forName("fixture.SodiumLegacyManager");
+        check(FreecamSodiumMappingTask.layout(sodiumRenderer, modernManager, camera) == 1,
+                "Sodium snapshot layout is selected by its exact method shapes");
+        check(FreecamSodiumMappingTask.layout(sodiumRenderer, legacyManager, camera) == 2,
+                "Sodium 0.9.0 spectator/decision layout is selected separately");
+        check(FreecamSodiumMappingTask.layout(sodiumRenderer, Class.forName("fixture.SodiumAmbiguousManager"), camera) == 0,
+                "ambiguous Sodium layouts are not guessed");
+        check(FreecamSodiumMappingTask.layout(sodiumRenderer, Object.class, camera) == 0,
+                "unknown Sodium layouts are ignored");
 
         CaseCollisionPath collision = new CaseCollisionPath();
         ClassPool collisionPool = new ClassPool(false);
@@ -88,12 +99,21 @@ public final class FreecamTerrainInjectionTest {
         CtClass rendererCode = pool.get("fixture.GameRenderer");
         check(FreecamTerrainInjection.injectOptions(rendererCode.getDeclaredMethod("extractOptions")) == 1,
                 "exactly one options snapshot write is patched");
+        CtClass sodiumCode = pool.get("fixture.SodiumRenderer");
+        FreecamTerrainInjection.injectSodiumRenderer(sodiumCode.getDeclaredMethod("setupTerrain"), false);
+        CtClass sodiumLegacyCode = pool.get("fixture.SodiumLegacyRenderer");
+        FreecamTerrainInjection.injectSodiumRenderer(sodiumLegacyCode.getDeclaredMethod("setupTerrain"), true);
+        CtClass sodiumManagerCode = pool.get("fixture.SodiumLegacyManager");
+        FreecamTerrainInjection.injectSodiumLegacyCull(sodiumManagerCode.getDeclaredMethod("shouldUseOcclusionCulling"));
         check(guard.probes == 0, "injected callback resolution avoids the colliding package on Windows");
         Map<String, byte[]> patched = new HashMap<String, byte[]>();
         patched.put("fixture.Graph", graphCode.toBytecode());
         patched.put("fixture.AsyncGraph", asyncGraphCode.toBytecode());
         patched.put("fixture.Camera", cameraCode.toBytecode());
         patched.put("fixture.GameRenderer", rendererCode.toBytecode());
+        patched.put("fixture.SodiumRenderer", sodiumCode.toBytecode());
+        patched.put("fixture.SodiumLegacyRenderer", sodiumLegacyCode.toBytecode());
+        patched.put("fixture.SodiumLegacyManager", sodiumManagerCode.toBytecode());
         PatchedLoader loader = new PatchedLoader(patched);
 
         Freecam freecam = Vape.INSTANCE.mods.freecam;
@@ -148,6 +168,58 @@ public final class FreecamTerrainInjectionTest {
         OffscreenRenderContext.offscreen = true; extract.invoke(cameraObject, state, .5f);
         check(smartCull.getBoolean(state), "offscreen camera extraction stays untouched");
         OffscreenRenderContext.offscreen = false;
+
+        Class<?> viewport = Class.forName("net.caffeinemc.mods.sodium.client.render.viewport.Viewport");
+        Class<?> fog = Class.forName("net.caffeinemc.mods.sodium.client.util.FogParameters");
+        Class<?> matrix = Class.forName("org.joml.Matrix4f");
+        Class<?> sodiumType = loader.loadClass("fixture.SodiumRenderer");
+        Object sodium = sodiumType.newInstance();
+        Method setup = sodiumType.getMethod("setupTerrain", cameraObject.getClass(), viewport, fog, Boolean.TYPE, Boolean.TYPE, matrix);
+        Method finishSodium = sodiumType.getMethod("complete");
+        Field sodiumCull = sodiumType.getField("lastCull"), sodiumDirty = sodiumType.getField("dirty");
+        Field sodiumJob = sodiumType.getField("jobCull"), sodiumGraph = sodiumType.getField("graphCull");
+        Field sodiumUpdates = sodiumType.getField("invalidations");
+        freecam.ready = false; setup.invoke(sodium, cameraObject, null, null, true, false, null);
+        check(sodiumCull.getBoolean(sodium) && sodiumJob.getBoolean(sodium) && sodiumUpdates.getInt(sodium) == 0,
+                "inactive Sodium snapshot keeps the original culling and schedules its first worker");
+        freecam.ready = true; setup.invoke(sodium, cameraObject, null, null, false, false, null);
+        check(!sodiumCull.getBoolean(sodium) && sodiumDirty.getBoolean(sodium) && sodiumUpdates.getInt(sodium) == 1,
+                "Freecam invalidates Sodium even when the camera snapshot is already false");
+        finishSodium.invoke(sodium); setup.invoke(sodium, cameraObject, null, null, false, false, null);
+        check(!sodiumJob.getBoolean(sodium), "Sodium retries the new mode after a stale worker completes");
+        finishSodium.invoke(sodium);
+        check(!sodiumGraph.getBoolean(sodium), "the replacement Sodium graph uses unculled terrain");
+        setup.invoke(sodium, cameraObject, null, null, false, false, null);
+        check(sodiumUpdates.getInt(sodium) == 1, "unchanged Sodium mode does not repeatedly invalidate");
+        OffscreenRenderContext.offscreen = true; setup.invoke(sodium, cameraObject, null, null, true, false, null);
+        check(sodiumCull.getBoolean(sodium) && sodiumUpdates.getInt(sodium) == 2,
+                "offscreen Sodium pass restores and invalidates its own culling mode");
+        OffscreenRenderContext.offscreen = false; setup.invoke(sodium, cameraObject, null, null, false, false, null);
+        check(!sodiumCull.getBoolean(sodium) && sodiumUpdates.getInt(sodium) == 3,
+                "returning from offscreen invalidates Sodium again");
+        Object freshSodium = sodiumType.newInstance();
+        setup.invoke(freshSodium, cameraObject, null, null, false, false, null);
+        check(sodiumUpdates.getInt(freshSodium) == 1, "a first Sodium frame already in Freecam invalidates the graph");
+        freecam.ready = false; setup.invoke(sodium, cameraObject, null, null, true, false, null);
+        check(sodiumCull.getBoolean(sodium) && sodiumUpdates.getInt(sodium) == 4,
+                "disabling Freecam restores and invalidates Sodium culling");
+
+        Class<?> legacyType = loader.loadClass("fixture.SodiumLegacyRenderer");
+        Object legacy = legacyType.newInstance();
+        Method legacySetup = legacyType.getMethod("setupTerrain", cameraObject.getClass(), viewport, fog, Boolean.TYPE, Boolean.TYPE, matrix);
+        Field spectator = legacyType.getField("spectator"), legacyUpdates = legacyType.getField("invalidations");
+        Object legacyManagerObject = loader.loadClass("fixture.SodiumLegacyManager").newInstance();
+        Method decision = legacyManagerObject.getClass().getMethod("decision", cameraObject.getClass(), Boolean.TYPE);
+        legacySetup.invoke(legacy, cameraObject, null, null, false, false, null);
+        check((Boolean)decision.invoke(legacyManagerObject, cameraObject, false), "legacy Sodium keeps normal culling when inactive");
+        freecam.ready = true; legacySetup.invoke(legacy, cameraObject, null, null, false, false, null);
+        check(!spectator.getBoolean(legacy) && legacyUpdates.getInt(legacy) == 1,
+                "legacy Sodium invalidates without changing its spectator flag");
+        check(!(Boolean)decision.invoke(legacyManagerObject, cameraObject, false), "legacy Sodium decision disables culling for Freecam");
+        OffscreenRenderContext.offscreen = true; legacySetup.invoke(legacy, cameraObject, null, null, false, false, null);
+        check((Boolean)decision.invoke(legacyManagerObject, cameraObject, false) && legacyUpdates.getInt(legacy) == 2,
+                "legacy offscreen passes preserve their original decision");
+        OffscreenRenderContext.offscreen = false; freecam.ready = true;
 
         Object renderer = loader.loadClass("fixture.GameRenderer").newInstance();
         Method frame = renderer.getClass().getMethod("frame");

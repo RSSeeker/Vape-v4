@@ -80,8 +80,9 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/mapping/FreecamCameraStateMappingTask.java': '4e0b7bacf604213e473220abc1470bee9604cca8a2ff903648ee0f6732453d43',
     'gg/vape/mapping/FreecamOptionsMappingTask.java': '6a1313dc3beeac641939781c2b8fb6858b75d1069586cc52b38b5a937eede86e',
     'gg/vape/mapping/FreecamTerrainGraphMappingTask.java': 'a5849ca5c6c6b92432c4a5c386a07c139ed23ddbf487bd879139156c37dd9d46',
-    'gg/vape/mapping/FreecamTerrainInjection.java': '9ebdeb557fee191e96800be03e1ef76df6c39e077f8536f36e24062f147799ab',
-    'gg/vape/module/render/camera/FreecamTerrainHooks.java': 'e11b250d2774817d510baa2dd86a964607367041361cc4f6e72625ba8cbd2d10',
+    'gg/vape/mapping/FreecamTerrainInjection.java': 'dec0d3b0c35b8243a4af5b7861d53ff48f4bc2451dc6d2b4bd7139ec2c9ff5f1',
+    'gg/vape/mapping/FreecamSodiumMappingTask.java': '52fb295f9a3bb9a44ff7f16a4ea33822fa27645768e04ad30b886cc41448b5f5',
+    'gg/vape/module/render/camera/FreecamTerrainHooks.java': 'ee071bbe2298d59b1fdf18d0bcab66e958ad2fec3755bf1613f743e6a961360c',
     # Profile, local-friend and online-request reliability changes.
     'gg/vape/friend/Friend.java': '9cccc907f91d21b891678397907c7f6d359c2cae10297ed669ef2c7718342a81',
     'gg/vape/friend/FriendEntry.java': '3c42d882f1d84ce2569754d11b0f5db53c7b8b8f0448a5f6619aa2ffe849576d',
@@ -108,7 +109,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/event/impl/EventPreAttack.java': 'a8ff3c66dcde7927bf4c54e4b366eeeca3171d4c93c4545cea1925d22c28ef40',
     'gg/vape/mapping/AttackClickCallExprEditor.java': 'ab45199a6e0fe4c1ed265d6d0ced52b21928c0db0883759c63adb810d793fa47',
     'gg/vape/mapping/KeyBindingStateEventMappingTask.java': '522914ec964fe1c3c4c892e6e7d305b18736a75d0098f75ad4eaa9bf7fced471',
-    'gg/vape/mapping/PrimaryMappingTaskSet.java': '317a0d1bb32a20601383fc6792e7534d3dc573911ce3765e60ba906faf822546',
+    'gg/vape/mapping/PrimaryMappingTaskSet.java': '1b9320893cc3c14c7ca6353a46db584e9e987796bf3aaf9efa4e6d44ee534165',
     'gg/vape/module/combat/crystalaura/CrystalAuraTargetSubModule.java': 'ce5f92c07954b9fd61eb2499264b9dacfa555b78296b8fe8b52dabf6c61ce3e9',
     'gg/vape/module/combat/crystalaura/CrystalCycleDelay.java': '0c1df6950ec00809db23489f7f9287140ee875eea37606810f6590ada2e55716',
     'gg/vape/wrapper/impl/KeyBinding.java': 'a91a8f9ccc8a0cd7e1bc9d368bdbaf8f35f69d3eda40c2a8579b487cdcbff9d1',
@@ -328,6 +329,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/value/ValueSnapshot.java': '3c9214fbfdcb64a7db21c7f6c9a5d75000af4c6d97edd50ddd1342e965a58bb8',
 }
 JAVA_ADDITIONS = {
+    'gg/vape/mapping/FreecamSodiumMappingTask.java',
     'gg/vape/mapping/FreecamCameraStateMappingTask.java',
     'gg/vape/mapping/FreecamOptionsMappingTask.java',
     'gg/vape/mapping/FreecamTerrainGraphMappingTask.java',
@@ -374,6 +376,7 @@ JAVA_ADDITIONS = {
     'gg/vape/utils/render/WorldOverlayGlState.java',
 }
 JAVA_ADDED_CLASSES = {
+    'gg/vape/mapping/FreecamSodiumMappingTask.class',
     'gg/vape/mapping/FreecamCameraStateMappingTask.class',
     'gg/vape/mapping/FreecamOptionsMappingTask.class',
     'gg/vape/mapping/FreecamTerrainGraphMappingTask.class',

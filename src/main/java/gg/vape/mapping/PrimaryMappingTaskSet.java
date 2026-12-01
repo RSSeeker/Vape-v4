@@ -75,6 +75,9 @@ extends MappingTaskSet {
             if (MappedClasses.FW != null) {
                 this.D.add(new FreecamOptionsMappingTask());
             }
+            if (ForgeVersion.c() == ForgeVersion.MC_26_2.i()) {
+                FreecamSodiumMappingTask.register(this.D, MappedClasses.lt);
+            }
         }
         this.D.add(new PlayerTickEventMappingTask());
         this.D.add(new EntityLivingBaseEventMappingTask());

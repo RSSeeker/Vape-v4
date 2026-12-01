@@ -9,6 +9,7 @@ import java.util.WeakHashMap;
 /** Small callbacks used by the version-specific terrain and options hooks. */
 public final class FreecamTerrainHooks {
     private static final Map<Object, Boolean> LAST_CULL = new WeakHashMap<Object, Boolean>();
+    private static final Map<Object, Boolean> LAST_SODIUM_CULL = new WeakHashMap<Object, Boolean>();
     private static volatile boolean failureLogged;
 
     private FreecamTerrainHooks() {}
@@ -49,6 +50,29 @@ public final class FreecamTerrainHooks {
         synchronized (LAST_CULL) {
             Boolean previous = LAST_CULL.put(graph, effective);
             changed = previous == null ? effective != original : previous.booleanValue() != effective;
+        }
+        return (effective ? 1 : 0) | (changed ? 2 : 0);
+    }
+
+    /**
+     * Sodium 26.2 maintains a separate asynchronous graph and does not notice
+     * a change in smartCull by itself. Return the same bit layout as
+     * graphCullFlags. On the first observed frame, an active Freecam also
+     * invalidates: Camera.extractRenderState may already have set original to
+     * false before Sodium gets the snapshot.
+     *
+     * Sodium 0.9.0 passes a spectator flag, not a culling flag. For that
+     * layout call this with true only to track Freecam/offscreen transitions;
+     * its actual culling result is adjusted separately.
+     */
+    public static int sodiumCullFlags(Object renderer, boolean original) {
+        boolean active = activeFreecam() != null;
+        boolean effective = original && !active;
+        if (renderer == null) return effective ? 1 : 0;
+        boolean changed;
+        synchronized (LAST_SODIUM_CULL) {
+            Boolean previous = LAST_SODIUM_CULL.put(renderer, effective);
+            changed = previous == null ? active : previous.booleanValue() != effective;
         }
         return (effective ? 1 : 0) | (changed ? 2 : 0);
     }

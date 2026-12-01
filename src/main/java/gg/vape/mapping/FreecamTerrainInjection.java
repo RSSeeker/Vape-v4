@@ -20,6 +20,20 @@ public final class FreecamTerrainInjection {
                 + " $1 = (vapeCullFlags & 1) != 0; }");
     }
 
+    /** Sodium 0.9.1+ receives the already-extracted smartCull boolean. */
+    public static void injectSodiumRenderer(CtBehavior setup, boolean legacy) throws CannotCompileException {
+        String hooks = FreecamTerrainHooks.class.getName();
+        String input = legacy ? "true" : "$4";
+        setup.insertBefore("{ int vapeCullFlags = " + hooks + ".sodiumCullFlags(this, " + input + ");"
+                + " if ((vapeCullFlags & 2) != 0) { this.scheduleTerrainUpdate(); }"
+                + (legacy ? "" : " $4 = (vapeCullFlags & 1) != 0;") + " }");
+    }
+
+    /** Sodium 0.9.0 derives its culling decision instead of using smartCull. */
+    public static void injectSodiumLegacyCull(CtBehavior decision) throws CannotCompileException {
+        decision.insertAfter("{ $_ = " + FreecamTerrainHooks.class.getName() + ".effectiveCull($_); }");
+    }
+
     public static void injectCameraState(CtBehavior extract) throws CannotCompileException {
         String hooks = FreecamTerrainHooks.class.getName();
         extract.insertAfter("{ if ($1 != null) { $1.smartCull = " + hooks
