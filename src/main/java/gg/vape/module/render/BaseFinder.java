@@ -1,5 +1,6 @@
 package gg.vape.module.render;
 
+import gg.vape.Vape;
 import gg.vape.event.EventHandler;
 import gg.vape.event.impl.EventRender3D;
 import gg.vape.mapping.MappedClasses;
@@ -9,6 +10,7 @@ import gg.vape.module.render.basefinder.BaseEvidenceScorer;
 import gg.vape.module.render.basefinder.BaseEvidenceScorer.Evidence;
 import gg.vape.module.render.basefinder.BaseEvidenceScorer.Kind;
 import gg.vape.module.render.basefinder.BaseEvidenceScorer.Potential;
+import gg.vape.module.render.camera.FreecamTerrainHooks;
 import gg.vape.utils.RotationUtil;
 import gg.vape.utils.datas.HSBData;
 import gg.vape.utils.render.OpenGlBackendHolder;
@@ -18,14 +20,17 @@ import gg.vape.utils.render.WorldOverlayGlState;
 import gg.vape.value.BooleanValue;
 import gg.vape.value.ColorValue;
 import gg.vape.value.NumberValue;
+import gg.vape.wrapper.impl.ActiveRenderInfo;
 import gg.vape.wrapper.impl.Block;
 import gg.vape.wrapper.impl.BlockPos;
 import gg.vape.wrapper.impl.EntityPlayerSP;
 import gg.vape.wrapper.impl.ForgeVersion;
+import gg.vape.wrapper.impl.LoadedBlockEntitySnapshot;
 import gg.vape.wrapper.impl.MatrixStack;
 import gg.vape.wrapper.impl.Minecraft;
 import gg.vape.wrapper.impl.RenderManager;
 import gg.vape.wrapper.impl.TileEntity;
+import gg.vape.wrapper.impl.Vec3;
 import gg.vape.wrapper.impl.WorldClient;
 import java.awt.Color;
 import java.util.ArrayList;
@@ -36,19 +41,31 @@ import java.util.Locale;
 import java.util.Map;
 import org.lwjgl.opengl.GL11;
 
-/** Ranks clusters of block entities the client has actually received. */
+/** Ranks clusters of block entities present in the client's loaded chunks. */
 public class BaseFinder extends Mod {
     private static final int MODULE_ID = 0x1e7b0a5e;
-    private static final long REFRESH_NANOS = 250000000L;
+    private static final long REFRESH_NANOS = 250000000L, DIAGNOSTIC_NANOS = 5000000000L;
     private static final Color LABEL_BACKGROUND = new Color(20, 20, 20, 160);
+    private static final Color SUSPECT_COLOR = new Color(190, 105, 255, 150);
     private final NumberValue range, clusterRadius, minimumScore, maxLabels;
-    private final BooleanValue showCoordinates, showDistance, showBoxes;
+    private final BooleanValue showCoordinates, showDistance, showBoxes, showMismatches, diagnostics;
     private final ColorValue markerColor;
     private Object cachedWorld, cachedPlayer;
-    private long scannedAt;
+    private long scannedAt, lastDiagnosticAt;
     private double scanX, scanY, scanZ;
     private int cachedRange, cachedRadius, cachedMinimum, cachedLimit;
+    private boolean cachedMismatches;
     private List<Potential> cached = Collections.emptyList();
+    private List<Evidence> suspected = Collections.emptyList();
+    private ScanStats stats = new ScanStats();
+
+    private static final class ScanStats {
+        private boolean available;
+        private int slots = -1, loadedChunks = -1, unreadableChunks;
+        private int blockEntities, withinRange, badEntities, unknownState, otherState, fallback;
+        private int mismatches, indicators;
+        private String failure;
+    }
 
     public BaseFinder() {
         super("BaseFinder", MODULE_ID, Category.RENDER,
@@ -63,10 +80,15 @@ public class BaseFinder extends Mod {
         this.showCoordinates = BooleanValue.create(this, "Show coordinates", true);
         this.showDistance = BooleanValue.create(this, "Show distance", true);
         this.showBoxes = BooleanValue.create(this, "Show boxes", true);
+        this.showMismatches = BooleanValue.create(this, "Show unverified mismatches", false,
+                "Show separate, unverified block-entity/state mismatches; stale data can look identical");
+        this.diagnostics = BooleanValue.create(this, "Diagnostics", false,
+                "Log aggregate loaded-chunk, scan and Freecam culling counts; no coordinates or player identifiers");
         this.markerColor = ColorValue.create(this, "Marker color", new Color(255, 195, 65, 130));
         this.showBoxes.addDependentValues(this.markerColor);
         this.addValue(this.range, this.clusterRadius, this.minimumScore, this.maxLabels,
-                this.showCoordinates, this.showDistance, this.showBoxes, this.markerColor);
+                this.showCoordinates, this.showDistance, this.showBoxes, this.markerColor,
+                this.showMismatches, this.diagnostics);
     }
 
     private static int value(NumberValue value, int fallback, int minimum, int maximum) {
@@ -77,20 +99,28 @@ public class BaseFinder extends Mod {
 
     private void clear() {
         this.cachedWorld = this.cachedPlayer = null;
-        this.scannedAt = 0L;
+        this.scannedAt = this.lastDiagnosticAt = 0L;
         this.cached = Collections.emptyList();
+        this.suspected = Collections.emptyList();
+        this.stats = new ScanStats();
+        FreecamTerrainHooks.setDiagnosticsEnabled(false);
     }
 
     @Override public void onEnable() { this.clear(); }
     @Override public void onDisable() { this.clear(); }
 
-    /** Exact vanilla block description keys, never the localized display name. */
-    static Kind classifyName(String name) {
+    private static String vanillaKey(String name) {
         if (name == null) return null;
         String key = name.trim().toLowerCase(Locale.ROOT);
-        if (key.startsWith("block.minecraft.")) key = key.substring("block.minecraft.".length());
-        else if (key.startsWith("minecraft:")) key = key.substring("minecraft:".length());
-        else return null;
+        if (key.startsWith("block.minecraft.")) return key.substring("block.minecraft.".length());
+        if (key.startsWith("minecraft:")) return key.substring("minecraft:".length());
+        return null;
+    }
+
+    /** Exact vanilla block description keys, never the localized display name. */
+    static Kind classifyName(String name) {
+        String key = vanillaKey(name);
+        if (key == null) return null;
         if (key.equals("chest") || key.equals("trapped_chest") || key.equals("barrel")
                 || key.equals("shulker_box") || key.endsWith("_shulker_box")) return Kind.STORAGE;
         if (key.equals("spawner")) return Kind.SPAWNER;
@@ -115,44 +145,95 @@ public class BaseFinder extends Mod {
         return null;
     }
 
+    /** Only compare types we can recognize, and only against vanilla keys. */
+    private static boolean compatibleHandle(Object handle, String key) {
+        if (isType(MappedClasses.MOB_SPAWNER_TILE_ENTITY, handle)) return key.equals("spawner");
+        if (isType(MappedClasses.Dh, handle)) return key.equals("shulker_box") || key.endsWith("_shulker_box");
+        if (isType(MappedClasses.DZ, handle)) return key.equals("chest") || key.equals("trapped_chest");
+        if (isType(MappedClasses.u0, handle)) return key.equals("ender_chest");
+        if (isType(MappedClasses.Dx, handle)) return key.equals("hopper");
+        if (isType(MappedClasses.li, handle)) return key.equals("furnace") || key.equals("blast_furnace") || key.equals("smoker");
+        if (isType(MappedClasses.YI, handle)) return key.equals("dropper");
+        if (isType(MappedClasses.lI, handle)) return key.equals("dispenser") || key.equals("dropper");
+        return true;
+    }
+
+    private static double distanceSquared(Evidence e, double x, double y, double z) {
+        double dx = e.x + 0.5 - x, dy = e.y + 0.5 - y, dz = e.z + 0.5 - z;
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    /** Keep only the nearest bounded, distinct suspect positions. */
+    private static void addSuspect(List<Evidence> suspects, Evidence evidence, int limit,
+                                   double x, double y, double z) {
+        double distance = distanceSquared(evidence, x, y, z);
+        int index = 0;
+        for (Evidence prior : suspects) {
+            if (prior.x == evidence.x && prior.y == evidence.y && prior.z == evidence.z) return;
+            if (distanceSquared(prior, x, y, z) <= distance) ++index;
+        }
+        if (index >= limit) return;
+        suspects.add(index, evidence);
+        if (suspects.size() > limit) suspects.remove(suspects.size() - 1);
+    }
+
     private static Kind classify(WorldClient world, Object handle, int x, int y, int z,
-                                 Map<Object, Kind> byBlock) {
+                                 Map<Object, String> byBlock, ScanStats stats, List<Evidence> suspects,
+                                 boolean showSuspects, int limit, double playerX, double playerY, double playerZ) {
+        Kind handleKind = classifyHandle(handle);
         try {
             Block block = world.getBlockByPos(x, y, z);
-            if (block == null || !block.isNotNull()) return null;
+            if (block == null || !block.isNotNull()) { ++stats.unknownState; return null; }
             Object object = block.getObject();
-            if (byBlock.containsKey(object)) return byBlock.get(object);
-            String name = block.U();
-            // A known non-indicator (including air) must not be counted just
-            // because a stale block-entity handle is still in a chunk map.
+            String name = byBlock.get(object);
+            if (!byBlock.containsKey(object)) {
+                name = block.U();
+                byBlock.put(object, name);
+            }
             if (name != null && !name.trim().isEmpty()) {
+                String key = vanillaKey(name);
+                // Modded names may legitimately map to a vanilla entity class.
+                if (key == null) { ++stats.otherState; return null; }
+                if (handleKind != null && !compatibleHandle(handle, key)) {
+                    ++stats.mismatches;
+                    if (showSuspects && (handleKind == Kind.STORAGE || handleKind == Kind.SPAWNER)) {
+                        addSuspect(suspects, new Evidence(x, y, z, handleKind), limit, playerX, playerY, playerZ);
+                    }
+                    return null; // never fold a mismatch into the normal score
+                }
                 Kind kind = classifyName(name);
-                byBlock.put(object, kind);
+                if (kind == null) ++stats.otherState;
                 return kind;
             }
         } catch (Exception ignored) {
-            // Some runtimes cannot expose a description key yet. Known mapped
-            // block-entity classes remain useful when that lookup fails.
+            // A missing state mapping is unknown, not evidence of obfuscation.
         }
-        return classifyHandle(handle);
+        ++stats.unknownState;
+        if (handleKind != null) ++stats.fallback;
+        return handleKind;
     }
 
-    private static List<Evidence> collect(WorldClient world, EntityPlayerSP player, int range) {
+    private static List<Evidence> collect(WorldClient world, EntityPlayerSP player, int range,
+                                          LoadedBlockEntitySnapshot.Snapshot snapshot, ScanStats stats,
+                                          List<Evidence> suspects, boolean showSuspects, int limit) {
         List<Evidence> evidence = new ArrayList<Evidence>();
-        Map<Object, Kind> byBlock = new IdentityHashMap<Object, Kind>();
+        Map<Object, String> byBlock = new IdentityHashMap<Object, String>();
         double maxSquared = (double)range * range;
         double playerX = player.z(), playerY = player.N(), playerZ = player.h();
-        for (Object handle : world.R$src$Ljava_util_List_$1ycbpra()) {
-            if (handle == null) continue;
+        for (Object handle : snapshot.entities) {
+            if (handle == null) { ++stats.badEntities; continue; }
             try {
                 TileEntity tile = new TileEntity(handle);
                 int x = tile.getX(), y = tile.getY(), z = tile.getZ();
                 double dx = x + 0.5 - playerX, dy = y + 0.5 - playerY, dz = z + 0.5 - playerZ;
                 if (dx * dx + dy * dy + dz * dz > maxSquared) continue;
-                Kind kind = classify(world, handle, x, y, z, byBlock);
-                if (kind != null) evidence.add(new Evidence(x, y, z, kind));
+                ++stats.withinRange;
+                Kind kind = classify(world, handle, x, y, z, byBlock, stats, suspects,
+                        showSuspects, limit, playerX, playerY, playerZ);
+                if (kind != null) { evidence.add(new Evidence(x, y, z, kind)); ++stats.indicators; }
             } catch (Exception ignored) {
                 // A malformed or unmapped block entity must not hide the rest.
+                ++stats.badEntities;
             }
         }
         return evidence;
@@ -163,29 +244,80 @@ public class BaseFinder extends Mod {
         int radius = value(this.clusterRadius, 16, 4, 32);
         int minimum = value(this.minimumScore, 8, 1, 32);
         int limit = value(this.maxLabels, 12, 1, 30);
+        boolean showSuspects = this.showMismatches.getEffectiveValue();
         long now = System.nanoTime();
         double x = player.z(), y = player.N(), z = player.h();
         double dx = x - this.scanX, dy = y - this.scanY, dz = z - this.scanZ;
         if (this.cachedWorld == world.getObject() && this.cachedPlayer == player.getObject()
                 && this.cachedRange == currentRange && this.cachedRadius == radius
-                && this.cachedMinimum == minimum && this.cachedLimit == limit
+                && this.cachedMinimum == minimum && this.cachedLimit == limit && this.cachedMismatches == showSuspects
                 && now >= this.scannedAt && now - this.scannedAt < REFRESH_NANOS
                 && dx * dx + dy * dy + dz * dz < 16.0) return;
         this.cachedWorld = world.getObject();
         this.cachedPlayer = player.getObject();
         this.cachedRange = currentRange; this.cachedRadius = radius;
-        this.cachedMinimum = minimum; this.cachedLimit = limit;
+        this.cachedMinimum = minimum; this.cachedLimit = limit; this.cachedMismatches = showSuspects;
         this.scanX = x; this.scanY = y; this.scanZ = z; this.scannedAt = now;
+        ScanStats next = new ScanStats();
+        List<Evidence> suspects = new ArrayList<Evidence>();
         try {
-            this.cached = BaseEvidenceScorer.rank(collect(world, player, currentRange), radius, minimum, limit);
-        } catch (Exception ignored) {
+            LoadedBlockEntitySnapshot.Snapshot snapshot = world.loadedBlockEntitySnapshot();
+            next.available = snapshot.available;
+            next.slots = snapshot.slots; next.loadedChunks = snapshot.loadedChunks;
+            next.unreadableChunks = snapshot.unreadableChunks; next.blockEntities = snapshot.entities.size();
+            this.cached = BaseEvidenceScorer.rank(collect(world, player, currentRange, snapshot, next,
+                    suspects, showSuspects, limit), radius, minimum, limit);
+            this.suspected = suspects;
+        } catch (Exception failure) {
             // Never retain an old world's results when the chunk snapshot fails.
             this.cached = Collections.emptyList();
+            this.suspected = Collections.emptyList();
+            next.failure = failure.getClass().getSimpleName();
         }
+        this.stats = next;
     }
 
     private static String count(int value, int cap) {
         return Integer.toString(value) + (value >= cap ? "+" : "");
+    }
+
+    /** Relative distance and loaded status only; never write actual coordinates. */
+    private static String cameraSummary(WorldClient world, EntityPlayerSP player) {
+        try {
+            ActiveRenderInfo camera = Minecraft.m$src$Lgg_vape_wrapper_impl_EntityRenderer_$13begmf().l();
+            if (camera == null || camera.isNull()) return " cameraData=unavailable";
+            Vec3 position = camera.o();
+            if (position == null || position.isNull()) return " cameraData=unavailable";
+            double x = position.getX(), y = position.getY(), z = position.getZ();
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                    || x <= Integer.MIN_VALUE || x >= Integer.MAX_VALUE
+                    || z <= Integer.MIN_VALUE || z >= Integer.MAX_VALUE) return " cameraData=unavailable";
+            double dx = x - player.z(), dy = y - player.N(), dz = z - player.h();
+            int distance = (int)Math.min(1000000.0, Math.sqrt(dx * dx + dy * dy + dz * dz));
+            int probeY = (int)Math.max(0, Math.min(255, y));
+            boolean loaded = world.j$src$Z$11aji0a(BlockPos.create((int)Math.floor(x), probeY, (int)Math.floor(z)));
+            return " cameraDistanceBlocks=" + distance + " cameraChunkLoaded=" + loaded;
+        } catch (Exception ignored) {
+            return " cameraData=unavailable";
+        }
+    }
+
+    private void logDiagnostics(WorldClient world, EntityPlayerSP player, int visible, int visibleSuspects) {
+        if (!this.diagnostics.getEffectiveValue()) { this.lastDiagnosticAt = 0L; return; }
+        long now = System.nanoTime();
+        if (this.lastDiagnosticAt != 0L && now >= this.lastDiagnosticAt
+                && now - this.lastDiagnosticAt < DIAGNOSTIC_NANOS) return;
+        this.lastDiagnosticAt = now;
+        ScanStats s = this.stats;
+        Vape.debugLog("[BaseFinderDiag] range=" + this.cachedRange
+                + " cacheAvailable=" + s.available + " slots=" + s.slots + " loadedChunks=" + s.loadedChunks
+                + " unreadableChunks=" + s.unreadableChunks + " blockEntities=" + s.blockEntities
+                + " withinRange=" + s.withinRange + " badEntities=" + s.badEntities
+                + " unknownState=" + s.unknownState + " otherState=" + s.otherState + " fallback=" + s.fallback
+                + " typeMismatches=" + s.mismatches + " indicators=" + s.indicators
+                + " candidates=" + this.cached.size() + " visible=" + visible + " unverifiedVisible=" + visibleSuspects
+                + (s.failure == null ? "" : " scanError=" + s.failure)
+                + cameraSummary(world, player) + " " + FreecamTerrainHooks.diagnosticsSummary());
     }
 
     @EventHandler
@@ -193,6 +325,7 @@ public class BaseFinder extends Mod {
         WorldClient world = event.getWorld();
         EntityPlayerSP player = event.getThePlayer();
         if (world == null || world.isNull() || player == null || player.isNull()) { this.clear(); return; }
+        FreecamTerrainHooks.setDiagnosticsEnabled(this.diagnostics.getEffectiveValue());
         this.refresh(world, player);
         List<Potential> visible = new ArrayList<Potential>();
         for (Potential potential : this.cached) {
@@ -206,7 +339,22 @@ public class BaseFinder extends Mod {
                 // An unloaded/unmapped chunk is unknown, not a positive match.
             }
         }
-        if (visible.isEmpty()) return;
+        List<Evidence> visibleSuspects = new ArrayList<Evidence>();
+        if (this.showMismatches.getEffectiveValue()) {
+            for (Evidence evidence : this.suspected) {
+                if (visible.size() + visibleSuspects.size() >= this.cachedLimit) break;
+                try {
+                    int probeY = Math.max(0, Math.min(255, evidence.y));
+                    if (!world.j$src$Z$11aji0a(BlockPos.create(evidence.x, probeY, evidence.z))) continue;
+                    if (RotationUtil.p(player, evidence.x + 0.5, evidence.y + 0.5, evidence.z + 0.5) > this.cachedRange) continue;
+                    visibleSuspects.add(evidence);
+                } catch (Exception ignored) {
+                    // A stale or unavailable chunk is not a visible suspect.
+                }
+            }
+        }
+        this.logDiagnostics(world, player, visible.size(), visibleSuspects.size());
+        if (visible.isEmpty() && visibleSuspects.isEmpty()) return;
         WorldOverlayGlState glState = WorldOverlayGlState.capture();
         boolean rendererStarted = false, textureStateSaved = false, labelAttempted = false;
         OpenGlBackendHolder.backend.pushMatrix();
@@ -229,6 +377,7 @@ public class BaseFinder extends Mod {
                 Color chosen = this.markerColor.getMutableColor();
                 Color color = new Color(chosen.getRGB(), true);
                 for (Potential p : visible) RenderUtil.L(rx, ry, rz, new HSBData(p.x, p.y, p.z, -1, color));
+                for (Evidence e : visibleSuspects) RenderUtil.L(rx, ry, rz, new HSBData(e.x, e.y, e.z, -1, SUSPECT_COLOR));
             }
             MatrixStack matrix = ForgeVersion.MC_1_16_5.d() ? MatrixStack.A() : null;
             for (Potential p : visible) {
@@ -242,6 +391,18 @@ public class BaseFinder extends Mod {
                 if (this.showDistance.getEffectiveValue()) label += " " + (int)distance + "m";
                 labelAttempted = true;
                 RenderUtil.U(label, p.x - rx + 0.5, p.y - ry - 1.0, p.z - rz + 0.5,
+                        1.0, distance, -1, LABEL_BACKGROUND, 1.4, matrix);
+            }
+            for (Evidence e : visibleSuspects) {
+                OpenGlBackendHolder.backend.enableCapability(3042);
+                OpenGlBackendHolder.backend.disableCapability(2929);
+                OpenGlBackendHolder.backend.setDepthMask(false);
+                double distance = RotationUtil.p(player, e.x + 0.5, e.y + 0.5, e.z + 0.5);
+                String label = "Unverified " + e.kind.name().toLowerCase(Locale.ROOT) + " mismatch";
+                if (this.showCoordinates.getEffectiveValue()) label += " (" + e.x + ", " + e.y + ", " + e.z + ")";
+                if (this.showDistance.getEffectiveValue()) label += " " + (int)distance + "m";
+                labelAttempted = true;
+                RenderUtil.U(label, e.x - rx + 0.5, e.y - ry - 1.0, e.z - rz + 0.5,
                         1.0, distance, -1, LABEL_BACKGROUND, 1.4, matrix);
             }
         } finally {

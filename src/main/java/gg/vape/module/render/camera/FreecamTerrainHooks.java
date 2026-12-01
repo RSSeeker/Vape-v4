@@ -11,8 +11,35 @@ public final class FreecamTerrainHooks {
     private static final Map<Object, Boolean> LAST_CULL = new WeakHashMap<Object, Boolean>();
     private static final Map<Object, Boolean> LAST_SODIUM_CULL = new WeakHashMap<Object, Boolean>();
     private static volatile boolean failureLogged;
+    private static volatile boolean diagnosticsEnabled;
+    private static volatile long cameraSnapshots, cameraForcedOff, sodiumSetups, sodiumRebuilds, sodiumLegacyDecisions;
+    private static volatile boolean cameraLastOriginal, cameraLastEffective;
+    private static volatile boolean sodiumLastOriginal, sodiumLastEffective;
+    private static volatile boolean sodiumLegacyLastOriginal, sodiumLegacyLastEffective;
 
     private FreecamTerrainHooks() {}
+
+    /** Counters are opt-in and contain no coordinates or player/server identifiers.
+     * They are approximate if multiple render threads update them concurrently. */
+    public static synchronized void setDiagnosticsEnabled(boolean enabled) {
+        if (enabled && !diagnosticsEnabled) {
+            cameraSnapshots = cameraForcedOff = sodiumSetups = sodiumRebuilds = sodiumLegacyDecisions = 0L;
+            cameraLastOriginal = cameraLastEffective = false;
+            sodiumLastOriginal = sodiumLastEffective = false;
+            sodiumLegacyLastOriginal = sodiumLegacyLastEffective = false;
+        }
+        diagnosticsEnabled = enabled;
+    }
+
+    public static String diagnosticsSummary() {
+        return "freecamActive=" + (activeFreecam() != null)
+                + " cameraSnapshots=" + cameraSnapshots + " cameraForcedOff=" + cameraForcedOff
+                + (cameraSnapshots == 0 ? "" : " cameraLast=" + cameraLastOriginal + "->" + cameraLastEffective)
+                + " sodiumSetups=" + sodiumSetups + " sodiumRebuildRequests=" + sodiumRebuilds
+                + (sodiumSetups == 0 ? "" : " sodiumGraphMode=" + sodiumLastOriginal + "->" + sodiumLastEffective)
+                + " sodiumLegacyDecisions=" + sodiumLegacyDecisions
+                + (sodiumLegacyDecisions == 0 ? "" : " sodiumLegacyLast=" + sodiumLegacyLastOriginal + "->" + sodiumLegacyLastEffective);
+    }
 
     private static Freecam activeFreecam() {
         try {
@@ -33,6 +60,27 @@ public final class FreecamTerrainHooks {
 
     public static boolean effectiveCull(boolean original) {
         return original && activeFreecam() == null;
+    }
+
+    public static boolean cameraCull(boolean original) {
+        boolean effective = effectiveCull(original);
+        if (diagnosticsEnabled) {
+            ++cameraSnapshots;
+            if (original && !effective) ++cameraForcedOff;
+            cameraLastOriginal = original;
+            cameraLastEffective = effective;
+        }
+        return effective;
+    }
+
+    public static boolean sodiumLegacyCull(boolean original) {
+        boolean effective = effectiveCull(original);
+        if (diagnosticsEnabled) {
+            ++sodiumLegacyDecisions;
+            sodiumLegacyLastOriginal = original;
+            sodiumLegacyLastEffective = effective;
+        }
+        return effective;
     }
 
     /**
@@ -73,6 +121,12 @@ public final class FreecamTerrainHooks {
         synchronized (LAST_SODIUM_CULL) {
             Boolean previous = LAST_SODIUM_CULL.put(renderer, effective);
             changed = previous == null ? active : previous.booleanValue() != effective;
+        }
+        if (diagnosticsEnabled) {
+            ++sodiumSetups;
+            if (changed) ++sodiumRebuilds;
+            sodiumLastOriginal = original;
+            sodiumLastEffective = effective;
         }
         return (effective ? 1 : 0) | (changed ? 2 : 0);
     }

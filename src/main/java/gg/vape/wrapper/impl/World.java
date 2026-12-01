@@ -255,14 +255,18 @@ extends Wrapper {
         return new BlockState(World.vapeInstance.getMappings().Cy.u(this.I, blockPos.getObject()));
     }
 
-    public List R$src$Ljava_util_List_$1ycbpra() {
+    public LoadedBlockEntitySnapshot.Snapshot loadedBlockEntitySnapshot() {
         if (ForgeVersion.MC_1_17.d()) {
             GlStateManager$BlendState cache = this.E();
-            if (cache == null) return new ArrayList();
+            if (cache == null) return LoadedBlockEntitySnapshot.unavailable();
             AtomicReferenceArray chunks = cache.X().getChunks();
-            return LoadedBlockEntitySnapshot.collect(chunks, handle -> new Chunk(handle).l());
+            return LoadedBlockEntitySnapshot.capture(chunks, handle -> new Chunk(handle).l());
         }
-        return World.vapeInstance.getMappings().Cy.j$src$Ljava_util_List_$jm6ihn(this.I);
+        return LoadedBlockEntitySnapshot.fromLegacy(World.vapeInstance.getMappings().Cy.j$src$Ljava_util_List_$jm6ihn(this.I));
+    }
+
+    public List R$src$Ljava_util_List_$1ycbpra() {
+        return this.loadedBlockEntitySnapshot().entities;
     }
 
     public List F(Entity entity, AxisAlignedBB axisAlignedBB) {

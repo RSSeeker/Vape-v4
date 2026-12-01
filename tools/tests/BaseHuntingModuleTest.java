@@ -342,14 +342,27 @@ public final class BaseHuntingModuleTest {
         Map<String,String> a=new LinkedHashMap<String,String>(); a.put("a","chest");
         Map<String,String> b=new LinkedHashMap<String,String>(); b.put("b","spawner");
         chunks.set(0,a); chunks.set(1,"unloading"); chunks.set(3,b);
-        List<Object> snapshot=LoadedBlockEntitySnapshot.collect(chunks,chunk -> {
+        LoadedBlockEntitySnapshot.Snapshot captured=LoadedBlockEntitySnapshot.capture(chunks,chunk -> {
             if(chunk instanceof String)throw new IllegalStateException("unloading");
             return (Map<?,?>)chunk;
         });
+        List<Object> snapshot=captured.entities;
         check(snapshot.equals(Arrays.asList("chest","spawner")),"bad chunk does not hide other loaded chunks");
+        check(captured.available && captured.slots==4 && captured.loadedChunks==3 && captured.unreadableChunks==1,
+                "snapshot reports slot, loaded and unreadable counts separately");
         a.clear(); chunks.set(3,null);
         check(snapshot.size()==2,"snapshot does not retain live map views");
         check(LoadedBlockEntitySnapshot.collect(null,chunk -> null).isEmpty(),"absent chunk storage has no evidence");
+        check(!LoadedBlockEntitySnapshot.capture(null,chunk -> null).available,
+                "missing chunk storage is unknown rather than zero loaded chunks");
+        check(LoadedBlockEntitySnapshot.fromLegacy(Arrays.asList("x")).available
+                        && LoadedBlockEntitySnapshot.fromLegacy(Arrays.asList("x")).slots==-1,
+                "legacy list has unknown modern slot counts");
+        check(!LoadedBlockEntitySnapshot.fromLegacy(null).available,"a missing legacy list is unavailable");
+        AtomicReferenceArray<Object> unreadable=new AtomicReferenceArray<Object>(1); unreadable.set(0,"chunk");
+        LoadedBlockEntitySnapshot.Snapshot missingMap=LoadedBlockEntitySnapshot.capture(unreadable,chunk -> null);
+        check(missingMap.available && missingMap.loadedChunks==1 && missingMap.unreadableChunks==1
+                        && missingMap.entities.isEmpty(),"a missing chunk map is tracked as unreadable, not empty evidence");
     }
     private static void expire(BaseFinder finder) throws Exception {
         Field timestamp=BaseFinder.class.getDeclaredField("scannedAt"); timestamp.setAccessible(true); timestamp.setLong(finder,0L);
@@ -394,11 +407,108 @@ public final class BaseHuntingModuleTest {
         check(RenderUtil.labels.isEmpty(),"world change discards previously cached results");
         finder.onDisable();
     }
+    private static void expireLog(BaseFinder finder) throws Exception {
+        Field timestamp=BaseFinder.class.getDeclaredField("lastDiagnosticAt"); timestamp.setAccessible(true); timestamp.setLong(finder,0L);
+    }
+    private static void testMismatchDiagnostics(EventRender3D event) throws Exception {
+        ForgeVersion.version=110; Minecraft.world=new WorldClient(); Minecraft.player=new EntityPlayerSP();
+        Minecraft.player.x=123456; Minecraft.player.y=64; Minecraft.player.z=-234567;
+        WorldClient world=Minecraft.world;
+        Map<String,Object> first=new LinkedHashMap<String,Object>();
+        for (int i=0;i<4;++i) {
+            int x=123456+i;
+            TileObjects.Chest chest=new TileObjects.Chest(x,64,-234567);
+            first.put("c"+i,chest); world.put(x,64,-234567,"chest");
+        }
+        TileObjects.Chest stale=new TileObjects.Chest(123488,64,-234567);
+        TileObjects.Chest staleDuplicate=new TileObjects.Chest(123488,64,-234567);
+        TileObjects.Spawner crossType=new TileObjects.Spawner(123490,64,-234567,"Zombie");
+        first.put("stale",stale); first.put("duplicate",staleDuplicate); first.put("cross",crossType);
+        world.put(123488,64,-234567,"deepslate"); world.put(123490,64,-234567,"chest");
+        AtomicReferenceArray<Object> chunks=new AtomicReferenceArray<Object>(4);
+        chunks.set(0,first); chunks.set(1,"unloading");
+        world.snapshotOverride=LoadedBlockEntitySnapshot.capture(chunks,chunk -> {
+            if(chunk instanceof String)throw new IllegalStateException("unloading");
+            return (Map<?,?>)chunk;
+        });
+        BaseFinder finder=new BaseFinder(); finder.onEnable();
+        flag(finder,"showCoordinates",false); flag(finder,"showDistance",false);
+        gg.vape.Vape.logs.clear(); resetState(); RenderUtil.reset(); finder.onRender3D(event);
+        check(gg.vape.Vape.logs.isEmpty(),"diagnostics are off by default");
+        check(RenderUtil.labels.size()==1 && RenderUtil.labels.get(0).contains("Potential 8 [S4 P0 U0]"),
+                "mismatches do not inflate the normal cluster score");
+        flag(finder,"showMismatches",true); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.size()==3 && RenderUtil.labels.get(1).equals("Unverified storage mismatch")
+                        && RenderUtil.labels.get(2).equals("Unverified spawner mismatch"),
+                "opt-in mismatches are separate unverified markers, with duplicate positions suppressed");
+        check(RenderUtil.boxes.size()==3 && RenderUtil.boxes.get(1).U.equals(new Color(190,105,255,150)),
+                "suspects have a distinct marker color");
+        checkState("unverified markers");
+        world.unloaded.add((123488>>4)+","+(-234567>>4)); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.size()==1,"unloaded mismatch anchors are hidden even while cached");
+        world.unloaded.clear(); number(finder,"maxLabels",1); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.size()==1 && RenderUtil.labels.get(0).startsWith("Potential"),
+                "ranked and suspect markers share the configured label limit");
+        number(finder,"maxLabels",12);
+        Minecraft.renderer.camera.present=true; Minecraft.renderer.camera.pos.x=123520;
+        Minecraft.renderer.camera.pos.y=64; Minecraft.renderer.camera.pos.z=-234567;
+        world.unloaded.add((123520>>4)+","+(-234567>>4));
+        flag(finder,"diagnostics",true); expire(finder); RenderUtil.reset(); finder.onRender3D(event);
+        check(gg.vape.Vape.logs.size()==1 && gg.vape.module.render.camera.FreecamTerrainHooks.enabled,
+                "opt-in enables one bounded diagnostic report and camera telemetry");
+        String log=gg.vape.Vape.logs.get(0);
+        check(log.contains("slots=4 loadedChunks=2 unreadableChunks=1 blockEntities=7")
+                        && log.contains("typeMismatches=3") && log.contains("candidates=1")
+                        && log.contains("cameraDistanceBlocks=64 cameraChunkLoaded=false"),
+                "diagnostics distinguish loaded slots, mismatches, results and the camera chunk");
+        check(!log.contains("123456") && !log.contains("234567") && !log.contains("Zombie"),
+                "aggregate diagnostic line contains neither absolute coordinates nor mob names");
+        finder.onRender3D(event);
+        check(gg.vape.Vape.logs.size()==1,"diagnostics are rate limited");
+        flag(finder,"diagnostics",false); finder.onRender3D(event);
+        check(!gg.vape.module.render.camera.FreecamTerrainHooks.enabled && gg.vape.Vape.logs.size()==1,
+                "switching diagnostics off stops telemetry and logging");
+        world.failSnapshot=true; world.snapshotOverride=null; flag(finder,"diagnostics",true); expire(finder); expireLog(finder);
+        RenderUtil.reset(); finder.onRender3D(event);
+        log=gg.vape.Vape.logs.get(gg.vape.Vape.logs.size()-1);
+        check(RenderUtil.labels.isEmpty() && log.contains("scanError=IllegalStateException")
+                        && !log.contains("private details"),
+                "scan failure clears cached markers and logs only the exception type");
+        finder.onDisable();
+        check(!gg.vape.module.render.camera.FreecamTerrainHooks.enabled,"disabling BaseFinder turns diagnostic telemetry off");
+        Minecraft.renderer.camera.present=false;
+    }
+    private static void testStateClassification(EventRender3D event) throws Exception {
+        Minecraft.world=new WorldClient(); Minecraft.player=new EntityPlayerSP(); Minecraft.player.y=64;
+        WorldClient world=Minecraft.world;
+        for (int x=0;x<4;++x) {
+            world.tiles.add(new TileObjects.Chest(x,64,0)); world.put(x,64,0,"chest");
+        }
+        world.tiles.add(new TileObjects.Spawner(10,64,0,"Zombie")); world.put(10,64,0,"stone");
+        world.tiles.add(new TileObjects.Hopper(12,64,0)); world.put(12,64,0,"stone");
+        world.tiles.add(new TileObjects.Chest(14,64,0)); world.put(14,64,0,"other:chest");
+        world.tiles.add(new TileObjects.Chest(16,64,0)); world.blocks.put("16,64,0",new Object());
+        world.tiles.add(new TileObjects.Chest(900,64,0)); world.put(900,64,0,"stone");
+        TileObjects.Chest broken=new TileObjects.Chest(20,64,0); broken.failPosition=true; world.tiles.add(broken);
+        BaseFinder finder=new BaseFinder(); finder.onEnable();
+        flag(finder,"showCoordinates",false); flag(finder,"showDistance",false);
+        flag(finder,"showMismatches",true); flag(finder,"diagnostics",true);
+        gg.vape.Vape.logs.clear(); resetState(); RenderUtil.reset(); finder.onRender3D(event);
+        String log=gg.vape.Vape.logs.get(0);
+        check(log.contains("blockEntities=10") && log.contains("withinRange=8") && log.contains("badEntities=1")
+                        && log.contains("unknownState=1") && log.contains("otherState=1")
+                        && log.contains("fallback=1") && log.contains("typeMismatches=2") && log.contains("indicators=5"),
+                "unknown, modded, invalid and out-of-range states are distinguished from recognized mismatches");
+        check(RenderUtil.labels.size()==2 && RenderUtil.labels.get(0).startsWith("Potential")
+                        && RenderUtil.labels.get(1).equals("Unverified spawner mismatch"),
+                "utility mismatches are counted but only storage or spawner suspects get labels");
+        finder.onDisable();
+    }
     public static void main(String[] args) throws Exception {
-        for (String name : Arrays.asList("chest","trapped_chest","barrel","blast_furnace","smoker","spawner","hopper","stone")) Block.registry.put(name,new Object());
+        for (String name : Arrays.asList("chest","trapped_chest","barrel","blast_furnace","smoker","spawner","hopper","stone","deepslate","other:chest")) Block.registry.put(name,new Object());
         testClusters(); testEvidenceScoring(); testLoadedSnapshots();
         EventRender3D event=new EventRender3D();
-        testStorage(event); testSpawners(event); testBaseFinder(event);
+        testStorage(event); testSpawners(event); testBaseFinder(event); testMismatchDiagnostics(event); testStateClassification(event);
         System.out.println("Base hunting modules: " + checks + " headless integration assertions passed");
     }
 }

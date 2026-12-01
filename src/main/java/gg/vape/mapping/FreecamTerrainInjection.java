@@ -31,13 +31,13 @@ public final class FreecamTerrainInjection {
 
     /** Sodium 0.9.0 derives its culling decision instead of using smartCull. */
     public static void injectSodiumLegacyCull(CtBehavior decision) throws CannotCompileException {
-        decision.insertAfter("{ $_ = " + FreecamTerrainHooks.class.getName() + ".effectiveCull($_); }");
+        decision.insertAfter("{ $_ = " + FreecamTerrainHooks.class.getName() + ".sodiumLegacyCull($_); }");
     }
 
     public static void injectCameraState(CtBehavior extract) throws CannotCompileException {
         String hooks = FreecamTerrainHooks.class.getName();
         extract.insertAfter("{ if ($1 != null) { $1.smartCull = " + hooks
-                + ".effectiveCull($1.smartCull); } }");
+                + ".cameraCull($1.smartCull); } }");
     }
 
     public static int injectOptions(CtBehavior extractOptions) throws CannotCompileException {

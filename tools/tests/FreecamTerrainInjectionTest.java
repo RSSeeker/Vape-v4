@@ -2,6 +2,7 @@ package gg.vape.mapping;
 
 import gg.vape.Vape;
 import gg.vape.module.render.Freecam;
+import gg.vape.module.render.camera.FreecamTerrainHooks;
 import gg.vape.render.OffscreenRenderContext;
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -237,6 +238,48 @@ public final class FreecamTerrainInjectionTest {
         check(bob.getBoolean(options) && userBob.getBoolean(renderer), "disabling restores the next snapshot without changing the user's option");
         userBob.setBoolean(renderer, false); frame.invoke(renderer);
         check(!bob.getBoolean(options), "the user's disabled option stays disabled");
+
+        // Opt-in telemetry must track the actual injected entry points without
+        // altering culling, and disable/re-enable starts a fresh collection.
+        FreecamTerrainHooks.setDiagnosticsEnabled(false);
+        freecam.ready = true; extract.invoke(cameraObject, state, .5f);
+        String report = FreecamTerrainHooks.diagnosticsSummary();
+        check(report.contains("cameraSnapshots=0") && report.contains("sodiumSetups=0"),
+                "diagnostics are disabled initially");
+        FreecamTerrainHooks.setDiagnosticsEnabled(true);
+        Object monitored = sodiumType.newInstance();
+        extract.invoke(cameraObject, state, .5f);
+        setup.invoke(monitored, cameraObject, null, null, true, false, null);
+        decision.invoke(legacyManagerObject, cameraObject, false);
+        report = FreecamTerrainHooks.diagnosticsSummary();
+        check(report.contains("freecamActive=true") && report.contains("cameraSnapshots=1 cameraForcedOff=1 cameraLast=true->false"),
+                "injected camera extraction reports its original and effective culling values");
+        check(report.contains("sodiumSetups=1 sodiumRebuildRequests=1 sodiumGraphMode=true->false")
+                        && report.contains("sodiumLegacyDecisions=1 sodiumLegacyLast=true->false"),
+                "both Sodium hook layouts report their own decisions");
+        FreecamTerrainHooks.setDiagnosticsEnabled(true);
+        check(FreecamTerrainHooks.diagnosticsSummary().contains("cameraSnapshots=1"),
+                "repeated enable calls do not reset counts every frame");
+        OffscreenRenderContext.offscreen = true;
+        extract.invoke(cameraObject, state, .5f);
+        setup.invoke(monitored, cameraObject, null, null, true, false, null);
+        decision.invoke(legacyManagerObject, cameraObject, false);
+        report = FreecamTerrainHooks.diagnosticsSummary();
+        check(report.contains("freecamActive=false") && report.contains("cameraSnapshots=2 cameraForcedOff=1 cameraLast=true->true")
+                        && report.contains("sodiumSetups=2 sodiumRebuildRequests=2 sodiumGraphMode=true->true")
+                        && report.contains("sodiumLegacyDecisions=2 sodiumLegacyLast=true->true"),
+                "offscreen telemetry observes preserved culling and the graph transition");
+        OffscreenRenderContext.offscreen = false;
+        FreecamTerrainHooks.setDiagnosticsEnabled(false);
+        extract.invoke(cameraObject, state, .5f);
+        check(FreecamTerrainHooks.diagnosticsSummary().contains("cameraSnapshots=2"),
+                "disabled telemetry stops accumulating");
+        FreecamTerrainHooks.setDiagnosticsEnabled(true);
+        report = FreecamTerrainHooks.diagnosticsSummary();
+        check(report.contains("cameraSnapshots=0") && report.contains("sodiumSetups=0")
+                        && report.contains("sodiumLegacyDecisions=0") && !report.contains("cameraLast="),
+                "re-enabling clears old counts and last decisions");
+        FreecamTerrainHooks.setDiagnosticsEnabled(false);
         check(Vape.failures == 0, "callbacks completed without hiding an exception");
         System.out.println("Freecam terrain hooks: " + checks + " synthetic bytecode and state assertions passed");
 
