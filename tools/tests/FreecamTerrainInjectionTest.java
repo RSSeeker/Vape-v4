@@ -3,10 +3,13 @@ package gg.vape.mapping;
 import gg.vape.Vape;
 import gg.vape.module.render.Freecam;
 import gg.vape.render.OffscreenRenderContext;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.URL;
 import java.util.HashMap;
 import java.util.Map;
+import javassist.ClassPath;
 import javassist.ClassPool;
 import javassist.CtClass;
 
@@ -16,6 +19,23 @@ public final class FreecamTerrainInjectionTest {
     private static void check(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
         checks++;
+    }
+
+    /** Models Windows resolving render/freecam.class to the sibling Freecam.class. */
+    private static final class CaseCollisionPath implements ClassPath {
+        private int probes;
+        @Override public InputStream openClassfile(String name) {
+            if (!"gg.vape.module.render.freecam".equals(name)) return null;
+            ++this.probes;
+            return FreecamTerrainInjectionTest.class.getClassLoader()
+                    .getResourceAsStream("gg/vape/module/render/Freecam.class");
+        }
+        @Override public URL find(String name) {
+            if (!"gg.vape.module.render.freecam".equals(name)) return null;
+            ++this.probes;
+            return FreecamTerrainInjectionTest.class.getClassLoader()
+                    .getResource("gg/vape/module/render/Freecam.class");
+        }
     }
 
     private static final class PatchedLoader extends ClassLoader {
@@ -46,7 +66,19 @@ public final class FreecamTerrainInjectionTest {
         check(FreecamTerrainGraphMappingTask.graphUpdate(Class.forName("fixture.AmbiguousGraph"), camera, frustum) == null,
                 "ambiguous graph layouts are rejected rather than guessed");
 
+        CaseCollisionPath collision = new CaseCollisionPath();
+        ClassPool collisionPool = new ClassPool(false);
+        collisionPool.insertClassPath(collision);
+        boolean rejected = false;
+        try {
+            collisionPool.get("gg.vape.module.render.freecam").getDeclaredMethods();
+        } catch (RuntimeException expected) {
+            rejected = expected.getMessage() != null && expected.getMessage().contains("Freecam found");
+        }
+        check(rejected && collision.probes > 0, "the fixture models Windows' Freecam/freecam collision");
         ClassPool pool = ClassPool.getDefault();
+        CaseCollisionPath guard = new CaseCollisionPath();
+        pool.insertClassPath(guard);
         CtClass graphCode = pool.get("fixture.Graph");
         FreecamTerrainInjection.injectGraph(graphCode.getDeclaredMethod("update"), "invalidate");
         CtClass asyncGraphCode = pool.get("fixture.AsyncGraph");
@@ -56,6 +88,7 @@ public final class FreecamTerrainInjectionTest {
         CtClass rendererCode = pool.get("fixture.GameRenderer");
         check(FreecamTerrainInjection.injectOptions(rendererCode.getDeclaredMethod("extractOptions")) == 1,
                 "exactly one options snapshot write is patched");
+        check(guard.probes == 0, "injected callback resolution avoids the colliding package on Windows");
         Map<String, byte[]> patched = new HashMap<String, byte[]>();
         patched.put("fixture.Graph", graphCode.toBytecode());
         patched.put("fixture.AsyncGraph", asyncGraphCode.toBytecode());

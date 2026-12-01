@@ -32,7 +32,9 @@ extends MappingTaskSet {
         JavassistMappingTask.p(RenderBatchFlushCallbackMarker.class);
         JavassistMappingTask.p(InsertedCallbackLockMarker.class);
         if (ForgeVersion.MC_1_21_11.L() || ForgeVersion.MC_26_2.d()) {
-            JavassistMappingTask.p(gg.vape.module.render.freecam.FreecamTerrainHooks.class);
+            // Avoid the Freecam/freecam case collision when Javassist resolves
+            // callback names from an exploded class path on Windows.
+            JavassistMappingTask.p(gg.vape.module.render.camera.FreecamTerrainHooks.class);
         }
         if (ForgeVersion.MC_26_2.d()) {
             JavassistMappingTask.p(EventRender2DHudCallback.class);

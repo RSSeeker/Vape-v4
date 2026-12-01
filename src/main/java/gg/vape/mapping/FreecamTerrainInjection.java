@@ -1,6 +1,6 @@
 package gg.vape.mapping;
 
-import gg.vape.module.render.freecam.FreecamTerrainHooks;
+import gg.vape.module.render.camera.FreecamTerrainHooks;
 import javassist.CannotCompileException;
 import javassist.CtBehavior;
 import javassist.expr.ExprEditor;

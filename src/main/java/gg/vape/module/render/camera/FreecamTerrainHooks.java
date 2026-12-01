@@ -1,4 +1,4 @@
-package gg.vape.module.render.freecam;
+package gg.vape.module.render.camera;
 
 import gg.vape.Vape;
 import gg.vape.module.render.Freecam;

@@ -29,7 +29,7 @@ STUBS = {
     "fixture/GameRenderer.java": "package fixture;public class GameRenderer {public boolean userBob=true;public final Options state=new Options();private void extractOptions(){state.bobView=userBob;state.unrelated=true;}public void frame(){extractOptions();}}",
 }
 REAL = [
-    "src/main/java/gg/vape/module/render/freecam/FreecamTerrainHooks.java",
+    "src/main/java/gg/vape/module/render/camera/FreecamTerrainHooks.java",
     "src/main/java/gg/vape/mapping/FreecamTerrainInjection.java",
     "src/main/java/gg/vape/mapping/FreecamTerrainGraphMappingTask.java",
     "tools/tests/FreecamTerrainInjectionTest.java",
