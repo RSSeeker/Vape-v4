@@ -115,6 +115,9 @@ public final class RenderHookIntegrationTest {
         freecam.setEnabled(true);
         FreecamModernController controller = new FreecamModernController(freecam);
         controller.onEnable();
+        // Enabling may happen off-thread; the controller captures game state on
+        // its first client tick, before render events can move the camera.
+        controller.onTick(new EventPreTick());
         EventBus.getInstance().registerListener(controller);
         Probe.trace.clear(); Probe.samples.clear(); Minecraft.mouse.x += 20;
         run(update, renderer, delta);
@@ -148,6 +151,7 @@ public final class RenderHookIntegrationTest {
         // Repeat with the controllers in the opposite listener-registration order.
         EventBus.getInstance().unregisterListener(look);
         freecam.setEnabled(true); controller.onEnable();
+        controller.onTick(new EventPreTick());
         EventBus.getInstance().registerListener(controller);
         EventBus.getInstance().registerListener(look);
         Probe.samples.clear(); run(update, renderer, delta);
