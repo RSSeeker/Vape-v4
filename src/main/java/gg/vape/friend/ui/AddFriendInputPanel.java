@@ -46,14 +46,11 @@ extends FrameComponent {
     }
 
     private void addFriend() {
-        if (this.usernameInput.getText() == "") {
-            return;
-        }
         if (!this.usernameInput.hasNonBlankText()) {
             this.usernameInput.setText("");
             return;
         }
-        String[] inputParts = this.usernameInput.getText().split(" ");
+        String[] inputParts = this.usernameInput.getText().trim().split("\\s+", 2);
         String username = inputParts[0];
         String alias = inputParts.length > 1 ? inputParts[1] : inputParts[0];
         Vape.INSTANCE.getFriendManager().addFriend(new Friend(username, alias));

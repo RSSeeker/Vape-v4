@@ -38,6 +38,9 @@ public class SyncThread {
     private volatile long lastSaveTime;
     // Guarded by this; unlike a timestamp, two edits in one millisecond differ.
     private long changeRevision;
+    private long localSavedRevision = -1L;
+    private long lastChangeNanos = System.nanoTime();
+    private long lastLocalAttemptNanos;
     private long nextAutomaticRetryTime;
     private boolean onlineSettingsApplied;
 
@@ -60,6 +63,7 @@ public class SyncThread {
             JsonObject profilesPayload;
             JsonObject localProfilesPayload;
             JsonObject pendingProfileSync;
+            String activeLocalId;
             Map<Profile, Long> sentRevisions = new IdentityHashMap<Profile, Long>();
             Map<Profile, String> sentNames = new IdentityHashMap<Profile, String>();
             Map<Profile, UUID> sentOnlineIds = new IdentityHashMap<Profile, UUID>();
@@ -90,11 +94,12 @@ public class SyncThread {
                     }
                     localProfilesPayload = this.buildLocalProfilesPayload();
                     pendingProfileSync = this.vape.getProfilesManager().pendingSyncState();
+                    activeLocalId = this.activeLocalProfileId();
                     for (Profile profile : this.vape.getProfilesManager().getProfiles()) {
                         profile.setSaveQueued(true);
                     }
                 }
-                localSaveOk = LocalConfigStore.saveSettingsAndProfiles(settingsPayload, localProfilesPayload, pendingProfileSync);
+                localSaveOk = LocalConfigStore.saveSettingsAndProfiles(settingsPayload, localProfilesPayload, pendingProfileSync, activeLocalId);
             }
 
             ApiResponse<Boolean> settingsResponse = ApiServices.getInstance().getUserDataApi().saveUserData(settingsPayload)
@@ -152,16 +157,48 @@ public class SyncThread {
                 JsonObject settings;
                 JsonObject profiles;
                 JsonObject pendingProfileSync;
+                String activeLocalId;
+                long capturedRevision;
                 synchronized (this.vape.getProfilesManager()) {
+                    capturedRevision = this.getChangeRevision();
                     this.prepareActiveProfileForSave();
                     settings = this.buildSettingsPayload(true);
                     profiles = this.buildLocalProfilesPayload();
                     pendingProfileSync = this.vape.getProfilesManager().pendingSyncState();
+                    activeLocalId = this.activeLocalProfileId();
                 }
-                LocalConfigStore.saveSettingsAndProfiles(settings, profiles, pendingProfileSync);
+                if (LocalConfigStore.saveSettingsAndProfiles(settings, profiles, pendingProfileSync, activeLocalId)) {
+                    synchronized (this) {
+                        this.localSavedRevision = Math.max(this.localSavedRevision, capturedRevision);
+                    }
+                }
             }
+        } catch (Throwable failure) {
+            Vape.logThrowable(failure);
         }
-        catch (Throwable ignored) {
+    }
+
+    private String activeLocalProfileId() {
+        Profile active = this.vape.getProfilesManager().getActiveProfileOrNull();
+        return active != null && this.vape.getProfilesManager().getProfiles().contains(active)
+                ? active.getLocalId().toString() : null;
+    }
+
+    /** Independent of cloud autosave and whether the GUI is open. */
+    void saveLocalIfDue(long nowNanos) {
+        synchronized (this) {
+            if (this.localSavedRevision == this.changeRevision
+                    || nowNanos - this.lastChangeNanos < 1000000000L
+                    || nowNanos - this.lastLocalAttemptNanos < 1000000000L) return;
+            this.lastLocalAttemptNanos = nowNanos;
+        }
+        this.saveLocalSnapshot();
+    }
+
+    void queueCloudSaveIfDue(long nowNanos) {
+        synchronized (this) {
+            if (nowNanos - this.lastChangeNanos < 3000000000L) return;
+            this.requestSaveIfUnchanged(this.changeRevision);
         }
     }
 
@@ -196,12 +233,8 @@ public class SyncThread {
     }
 
     private void prepareActiveProfileForSave() {
-        try {
-            this.vape.getProfilesManager().captureActiveProfile();
-        }
-        catch (Throwable throwable) {
-            Vape.logThrowable(throwable);
-        }
+        // Do not replace the last good snapshot when capture fails.
+        this.vape.getProfilesManager().captureActiveProfile();
     }
 
     private void updateSettingsSaveStatus(SettingsSyncStatusNotification notification, ApiResponse<Boolean> response) {
@@ -359,7 +392,9 @@ public class SyncThread {
         this.pendingSave.set(false);
         if (this.storeRequestWorker == null) {
             this.storeRequestWorker = new SyncStoreRequestWorker();
-            new Thread(this.storeRequestWorker, "InevitableClient settings save worker").start();
+            Thread worker = new Thread(this.storeRequestWorker, "InevitableClient settings save worker");
+            worker.setDaemon(true);
+            worker.start();
         }
         this.storeRequestWorker.requestSave();
     }
@@ -387,7 +422,21 @@ public class SyncThread {
         return this.lastSaveTime;
     }
 
+    /** Reload and apply selection before another worker may take a snapshot. */
+    public void reloadConfig() {
+        synchronized (this.localSaveLock) {
+            this.loadConfig();
+            this.vape.applyLoadedProfileSelection();
+        }
+    }
+
     public void loadConfig() {
+        synchronized (this.localSaveLock) {
+            this.loadConfigLocked();
+        }
+    }
+
+    private void loadConfigLocked() {
         try {
             JsonObject localSettings = LocalConfigStore.loadSettings();
             if (localSettings != null) {
@@ -403,6 +452,8 @@ public class SyncThread {
                     config.add("profiles",
                             this.normalizeLocalProfilesPayload(localProfiles));
                 }
+                String activeLocalId = LocalConfigStore.loadLastActiveProfileId();
+                if (activeLocalId != null) config.addProperty("lastActiveProfile", activeLocalId);
                 this.vape.loadConfigData(config, true);
                 this.vape.getProfilesManager().restorePendingSyncState(LocalConfigStore.loadPendingProfileSync());
                 return;
@@ -411,16 +462,19 @@ public class SyncThread {
             // 不沿用那边保存的分类面板打开状态 —— 各分类默认保持白色（关闭），
             // 恢复完成后把"关闭"写回当前档案，之后就一直是白色。
             gg.vape.module.none.ClientSettings.suppressStoredCategoryFrameVisibility = true;
-            AccountInfo accountInfo = this.vape.getAccountInfo();
-            if (accountInfo != null && accountInfo.hasProfilesEnabled()) {
-                this.loadRemoteConfig();
-            } else {
-                this.loadStandaloneConfig();
+            try {
+                AccountInfo accountInfo = this.vape.getAccountInfo();
+                if (accountInfo != null && accountInfo.hasProfilesEnabled()) {
+                    this.loadRemoteConfig();
+                } else {
+                    this.loadStandaloneConfig();
+                }
+            } finally {
+                gg.vape.module.none.ClientSettings.suppressStoredCategoryFrameVisibility = false;
             }
-            gg.vape.module.none.ClientSettings.suppressStoredCategoryFrameVisibility = false;
             EventTickBase.POST_TICK_EXECUTOR.execute(this::finalizeFreshInstallFrameState);
-        }
-        catch (Throwable ignored) {
+        } catch (Throwable failure) {
+            Vape.logThrowable(failure);
         }
     }
 
@@ -484,6 +538,7 @@ public class SyncThread {
 
     public synchronized void markDirty() {
         ++this.changeRevision;
+        this.lastChangeNanos = System.nanoTime();
         this.pendingSave.set(true);
     }
 
@@ -502,7 +557,9 @@ public class SyncThread {
     }
 
     public void start() {
-        new Thread(this.debounceWorker, "InevitableClient settings sync worker").start();
+        Thread worker = new Thread(this.debounceWorker, "InevitableClient settings sync worker");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     private void syncOnlineSettings() {

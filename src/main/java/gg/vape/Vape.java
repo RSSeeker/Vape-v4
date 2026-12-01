@@ -172,6 +172,7 @@ public class Vape {
     public void loadConfigData(JsonObject configRoot, boolean useNewOtherDataKey) {
         JsonObject profilesData;
         JsonObject profilesElement;
+        PublicProfileSettings.setSelectedProfile(this.publicProfileSettings, null);
         JsonArray friendsArray = ConfigJsonUtils.getJsonArray(configRoot, "friends");
         if (friendsArray != null) {
             this.friendManager.loadFriends(friendsArray);
@@ -192,9 +193,28 @@ public class Vape {
         } else {
             Vape.debugLog("otherData is NULL!");
         }
+        java.util.UUID localId = ConfigJsonUtils.getUuid(configRoot, "lastActiveProfile");
+        if (localId != null) {
+            Profile selected = this.profilesManager.getProfileByLocalId(localId);
+            if (selected != null) PublicProfileSettings.setSelectedProfile(this.publicProfileSettings, selected);
+        }
         INSTANCE.getProfilesManager().updatePublicProfileLinks();
-        // 配置/配置档案刚应用完：注入时若检测到 Freecam 仍开启，自动关闭并通知
-        INSTANCE.getClientSettings().checkFreecamStateOnInject();
+    }
+
+    /** Apply a loaded selection only after module initialization, or after reload. */
+    public void applyLoadedProfileSelection() {
+        Profile selected = this.publicProfileSettings.getSelectedProfile();
+        if (selected != null && this.profilesManager.getProfiles().contains(selected)) {
+            this.profilesManager.setActiveProfile(selected);
+        } else {
+            this.profilesManager.getActiveProfile();
+        }
+        Profile active = this.profilesManager.getActiveProfileOrNull();
+        if (active != null) {
+            if (this.publicProfileSettings.autoLoadModuleStates.getEffectiveValue()) active.applyEnabledModuleStates();
+            active.applyLegitEnabledModuleStates();
+        }
+        this.getClientSettings().checkFreecamStateOnInject();
     }
 
     public MacroManager getMacrosManager() {
@@ -452,17 +472,7 @@ public class Vape {
         this.syncThread.loadConfig();
         this.traceStep(25);
         this.modManager.finishModuleInitialization();
-        if (this.publicProfileSettings.getSelectedProfile() != null) {
-            this.getProfilesManager().setActiveProfile(this.publicProfileSettings.getSelectedProfile());
-        } else {
-            this.getProfilesManager().getActiveProfile();
-        }
-        if (this.profilesManager.getActiveProfile() != null) {
-            if (Vape.INSTANCE.getPublicProfileSettings().autoLoadModuleStates.getEffectiveValue().booleanValue()) {
-                this.profilesManager.getActiveProfile().applyEnabledModuleStates();
-            }
-            this.profilesManager.getActiveProfile().applyLegitEnabledModuleStates();
-        }
+        this.applyLoadedProfileSelection();
         // 已按需求停用：不再在启动时把 AI 旋转模式的 SilentAura 强制关闭，
         // 也不再弹 "AI mode is not allowed" 警告。恢复时取消下面这行注释即可
         // （方法体 autoDisableAiSilentAuraOnce() 原样保留）。
@@ -578,7 +588,7 @@ public class Vape {
     }
 
     public void saveAndStop() {
-        this.syncThread.markSettingsDirty();
+        if (this.syncThread != null) this.syncThread.markSettingsDirty();
     }
 
     public void exportFramesConfig(String filePath) {

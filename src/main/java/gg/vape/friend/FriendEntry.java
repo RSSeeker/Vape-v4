@@ -8,7 +8,7 @@ import gg.vape.friend.TargetType;
 
 public abstract class FriendEntry
 extends TargetEntry {
-    private boolean targeted = true;
+    private volatile boolean targeted = true;
     private static int obfuscationState;
 
     public static void setFriendEntryObfuscationState(int state) {
@@ -47,8 +47,9 @@ extends TargetEntry {
     }
 
     public void setTargeted(boolean targeted) {
+        if (this.targeted == targeted) return;
         this.targeted = targeted;
-        Vape.INSTANCE.getFriendManager().refreshPlayerNames();
+        if (Vape.INSTANCE.getFriendManager() != null) Vape.INSTANCE.getFriendManager().friendChanged(this);
     }
 
     public abstract Friend loadJson(JsonObject json);

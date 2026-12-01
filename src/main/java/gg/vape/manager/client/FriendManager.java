@@ -20,7 +20,7 @@ import gg.vape.wrapper.impl.Minecraft;
 import gg.vape.wrapper.impl.RayTraceResult;
 import java.awt.Color;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
@@ -30,7 +30,7 @@ public class FriendManager {
     private static String obfuscationMarker;
     public ColorValue friendColor;
     public BooleanValue useAlias;
-    private final Set<FriendEntry> friends = new HashSet<FriendEntry>();
+    private final Set<FriendEntry> friends = new CopyOnWriteArraySet<FriendEntry>();
     public BooleanValue recolorVisuals;
 
     public static String getObfuscationMarker() {
@@ -70,9 +70,18 @@ public class FriendManager {
     }
 
     public void removeFriend(FriendEntry friendEntry) {
-        this.friends.remove(friendEntry);
+        if (friendEntry == null || !this.friends.remove(friendEntry)) return;
         this.refreshPlayerNames();
         OnlineFriendUiHelper.refreshMinecraftFriends();
+        if (friendEntry.isPersistent()) Vape.INSTANCE.saveAndStop();
+    }
+
+    /** Called when a retained friend's alias or targeting preference changes. */
+    public void friendChanged(FriendEntry friendEntry) {
+        if (friendEntry == null || !this.friends.contains(friendEntry)) return;
+        this.refreshPlayerNames();
+        OnlineFriendUiHelper.refreshMinecraftFriends();
+        if (friendEntry.isPersistent()) Vape.INSTANCE.saveAndStop();
     }
 
     public JsonArray toJson() {
@@ -135,27 +144,27 @@ public class FriendManager {
 
     public ArrayList<FriendEntry> getFriendsByName(String name) {
         ArrayList<FriendEntry> matches = new ArrayList<FriendEntry>();
+        if (name == null) return matches;
         for (FriendEntry friendEntry : this.friends) {
-            if (!friendEntry.getName().equalsIgnoreCase(name)) continue;
+            if (friendEntry.getName() == null || !friendEntry.getName().equalsIgnoreCase(name)) continue;
             matches.add(friendEntry);
         }
         return matches;
     }
 
     public void addFriend(FriendEntry friendEntry) {
-        if (friendEntry == null) {
-            return;
-        }
-        ArrayList<FriendEntry> matches = this.getFriendsByName(friendEntry.getName());
-        if (!matches.isEmpty()) {
-            for (FriendEntry friendEntry2 : matches) {
-                if (friendEntry instanceof ExternalFriend && !(friendEntry2 instanceof ExternalFriend) || !(friendEntry instanceof ExternalFriend) && friendEntry2 instanceof ExternalFriend) continue;
-                this.removeFriend(friendEntry2);
-            }
+        if (friendEntry == null || friendEntry.getName() == null) return;
+        if (friendEntry.isPersistent() && friendEntry.getName().trim().isEmpty()) return;
+        // A local entry and an online-synchronized entry may share a name.
+        // Replacing one must not remove the other.
+        for (FriendEntry existing : this.getFriendsByName(friendEntry.getName())) {
+            if ((friendEntry instanceof ExternalFriend) != (existing instanceof ExternalFriend)) continue;
+            this.friends.remove(existing);
         }
         this.friends.add(friendEntry);
         this.refreshPlayerNames();
         OnlineFriendUiHelper.refreshMinecraftFriends();
+        if (friendEntry.isPersistent()) Vape.INSTANCE.saveAndStop();
     }
 
     private void onSpoofAliasChanged(BooleanValue ignored) {
@@ -163,23 +172,25 @@ public class FriendManager {
     }
 
     public void loadFriends(JsonArray jsonArray) {
-        if (jsonArray.size() == 0) {
-            return;
-        }
-        this.clearFriends();
-        for (int i = 0; i < jsonArray.size(); ++i) {
+        if (jsonArray == null) return;
+        // An empty serialized list is meaningful: remove local entries, but
+        // preserve transient entries owned by the online-friend connection.
+        for (FriendEntry entry : this.friends) if (entry.isPersistent()) this.friends.remove(entry);
+        for (JsonElement json : jsonArray) {
             try {
-                if (i > 100) break;
-                JsonElement jsonElement = jsonArray.get(i);
-                if (!jsonElement.isJsonObject() || jsonElement.isJsonNull()) continue;
-                Friend friend = new Friend("", "").loadJson(jsonElement.getAsJsonObject());
-                this.addFriend(friend);
-                continue;
-            }
-            catch (Exception exception) {
-                // empty catch block
+                if (json == null || !json.isJsonObject()) continue;
+                Friend friend = new Friend("", "").loadJson(json.getAsJsonObject());
+                if (friend.getName() == null || friend.getName().trim().isEmpty()) continue;
+                for (FriendEntry existing : this.getFriendsByName(friend.getName())) {
+                    if (existing.isPersistent()) this.friends.remove(existing);
+                }
+                this.friends.add(friend);
+            } catch (RuntimeException invalid) {
+                // Ignore a malformed row without discarding valid neighbors.
             }
         }
+        this.refreshPlayerNames();
+        OnlineFriendUiHelper.refreshMinecraftFriends();
     }
 
     public Set<FriendEntry> getFriends() {
@@ -187,7 +198,13 @@ public class FriendManager {
     }
 
     public void clearFriends() {
-        this.getFriends().clear();
+        boolean hadPersistent = false;
+        for (FriendEntry entry : this.friends) if (entry.isPersistent()) hadPersistent = true;
+        if (this.friends.isEmpty()) return;
+        this.friends.clear();
+        this.refreshPlayerNames();
+        OnlineFriendUiHelper.refreshMinecraftFriends();
+        if (hadPersistent) Vape.INSTANCE.saveAndStop();
     }
 
     public FriendManager() {

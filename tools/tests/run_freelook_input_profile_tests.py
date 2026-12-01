@@ -112,7 +112,7 @@ STUBS["gg/vape/module/none/ClientSettings.java"] = STUBS["gg/vape/module/none/Cl
     "public static ClientSettings INSTANCE=new ClientSettings();", "public static ClientSettings INSTANCE=new ClientSettings();public boolean inputEnabled=true;public boolean isInputEnabled(){return inputEnabled;}public boolean handleSearchShortcut(gg.vape.event.impl.EventKeyPress e){return false;}")
 
 vape = STUBS["gg/vape/Vape.java"]
-vape = vape.replace("public class Vape {", "public class Vape {public static void debugLog(String s){}public NotificationManager getNotificationManager(){return null;}public Hooks getPrimaryMappingTaskSet(){return new Hooks();}public static class Hooks {public void f(){}}public static class NotificationManager {public void show(Object... x){}}")
+vape = vape.replace("public class Vape {", "public class Vape {public NotificationManager getNotificationManager(){return null;}public Hooks getPrimaryMappingTaskSet(){return new Hooks();}public static class Hooks {public void f(){}}public static class NotificationManager {public void show(Object... x){}}")
 vape = vape.replace("public JsonObject toJson(){return new JsonObject();} public void loadJson(JsonObject o){}", "public JsonObject toJson(){return new JsonObject();} public void loadJson(JsonObject o){}public void addModule(Mod m){}public void removeModule(Mod m){}")
 vape = vape.replace("public final List<Mod> top=new ArrayList<Mod>();", "public final List<Mod> top=new ArrayList<Mod>();public final gg.vape.module.render.Freecam freecam=new gg.vape.module.render.Freecam();")
 vape = vape.replace("return type.cast(new gg.vape.module.utility.InventoryManager());", "return type.cast(type==gg.vape.module.render.Freecam.class?freecam:new gg.vape.module.utility.InventoryManager());")

@@ -126,27 +126,40 @@ public class ProfilesManager {
         return jsonObject;
     }
 
-    public void loadJson(JsonObject jsonObject) {
-        if (jsonObject == null) {
-            return;
-        }
-        if (jsonObject.entrySet().isEmpty()) {
-            Profile profile = this.initializeBuiltinProfiles();
-            if (profile != null) {
-                this.setActiveProfile(profile);
+    /** Replace, rather than append, the profiles from a loaded snapshot. */
+    public synchronized void loadJson(JsonObject jsonObject) {
+        if (jsonObject == null) return;
+        List<Profile> parsed = new ArrayList<Profile>();
+        java.util.HashSet<UUID> seen = new java.util.HashSet<UUID>();
+        for (Map.Entry<String, JsonElement> entry : jsonObject.entrySet()) {
+            if (entry.getValue() == null || !entry.getValue().isJsonObject()) continue;
+            try {
+                JsonObject data = entry.getValue().getAsJsonObject();
+                Profile profile = new Profile("", "", true).loadJson(data);
+                // Older local snapshots sometimes use the map key as the only ID.
+                if (!data.has("uuid")) {
+                    try { profile.setLocalId(UUID.fromString(entry.getKey())); }
+                    catch (IllegalArgumentException ignored) { }
+                }
+                if (seen.add(profile.getLocalId())) parsed.add(profile);
+            } catch (RuntimeException invalidProfile) {
+                Vape.debugLog("Ignoring invalid profile: " + entry.getKey());
             }
+        }
+        if (!jsonObject.entrySet().isEmpty() && parsed.isEmpty() && !this.profiles.isEmpty()) {
+            // Do not erase a working in-memory selection on a corrupt reload.
             return;
         }
-        for (Map.Entry entry : jsonObject.entrySet()) {
-            JsonObject jsonObject2 = ((JsonElement)entry.getValue()).getAsJsonObject();
-            Profile profile = new Profile("", "", true).loadJson(jsonObject2);
-            this.addProfile(profile);
-        }
-        try {
+        for (Profile old : this.profiles) ClientSettings.getFrame(ProfilesSettingsFrame.class).removeProfile(old);
+        this.profiles.clear();
+        this.activeProfile = null;
+        this.deletedRemoteProfileRevisions.clear();
+        if (parsed.isEmpty()) {
+            Profile profile = this.initializeBuiltinProfiles();
+            if (profile != null) this.setActiveProfile(profile);
+        } else {
+            this.profiles.addAll(parsed);
             this.profiles.sort(ProfilesManager::compareProfileSortOrder);
-        }
-        catch (Throwable throwable) {
-            // empty catch block
         }
         ProfilesSettingsFrame.refreshProfileList();
     }
@@ -176,10 +189,9 @@ public class ProfilesManager {
         if (first.getSortOrder() != null && second.getSortOrder() != null) {
             return first.getSortOrder().compareTo(second.getSortOrder());
         }
-        if (first.getSortOrder() != null) {
-            return 1;
-        }
-        return -1;
+        if (first.getSortOrder() != null) return 1;
+        if (second.getSortOrder() != null) return -1;
+        return 0;
     }
 
     public Profile getProfileByName(String name) {

@@ -10,6 +10,7 @@ import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 
@@ -82,13 +83,17 @@ public final class LocalConfigStore {
         try {
             File target = configFile();
             File temporary = new File(directory(), TMP_NAME);
-            try (OutputStreamWriter writer = new OutputStreamWriter(
-                    new FileOutputStream(temporary), StandardCharsets.UTF_8)) {
+            try (FileOutputStream stream = new FileOutputStream(temporary);
+                 OutputStreamWriter writer = new OutputStreamWriter(stream, StandardCharsets.UTF_8)) {
                 ApiHttpClient.GSON.toJson(root, writer);
+                writer.flush();
+                stream.getFD().sync();
             }
-            if (!temporary.renameTo(target)) {
+            try {
                 Files.move(temporary.toPath(), target.toPath(),
-                        StandardCopyOption.REPLACE_EXISTING);
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
             return true;
         }
@@ -100,6 +105,18 @@ public final class LocalConfigStore {
     private static JsonObject mutableRoot() {
         JsonObject root = read();
         if (root == null) {
+            File existing = configFile();
+            if (existing.isFile()) {
+                // Preserve an unreadable file before starting a new snapshot.
+                // If preservation fails, refuse to overwrite the original.
+                File backup = new File(directory(), "config.corrupt-" + System.currentTimeMillis()
+                        + "-" + System.nanoTime() + ".json");
+                try {
+                    Files.copy(existing.toPath(), backup.toPath());
+                } catch (Exception cannotPreserve) {
+                    return null;
+                }
+            }
             root = new JsonObject();
             root.addProperty("version", 1);
         }
@@ -111,6 +128,7 @@ public final class LocalConfigStore {
             return false;
         }
         JsonObject root = mutableRoot();
+        if (root == null) return false;
         root.add("settings", settings);
         return write(root);
     }
@@ -120,6 +138,7 @@ public final class LocalConfigStore {
             return false;
         }
         JsonObject root = mutableRoot();
+        if (root == null) return false;
         root.add("profiles", profiles);
         return write(root);
     }
@@ -131,11 +150,20 @@ public final class LocalConfigStore {
 
     /** Persist pending sync intents in the same transaction as their profiles. */
     public static synchronized boolean saveSettingsAndProfiles(JsonObject settings, JsonObject profiles, JsonObject pendingSync) {
+        // Callers unaware of selection preserve the existing selection.
+        return saveSettingsAndProfiles(settings, profiles, pendingSync, loadLastActiveProfileId());
+    }
+
+    public static synchronized boolean saveSettingsAndProfiles(JsonObject settings, JsonObject profiles,
+                                                                JsonObject pendingSync, String activeLocalId) {
         if (settings == null || profiles == null) return false;
         JsonObject root = mutableRoot();
+        if (root == null) return false;
         root.add("settings", settings);
         root.add("profiles", profiles);
         if (pendingSync != null) root.add("pendingProfileSync", pendingSync);
+        if (activeLocalId != null) root.addProperty("lastActiveProfile", activeLocalId);
+        else root.remove("lastActiveProfile");
         return write(root);
     }
 
@@ -144,26 +172,29 @@ public final class LocalConfigStore {
             return false;
         }
         JsonObject root = mutableRoot();
+        if (root == null) return false;
         root.add("global", global);
         return write(root);
     }
 
     public static synchronized JsonObject loadSettings() {
         JsonObject root = read();
-        return root != null && root.has("settings")
-                ? root.getAsJsonObject("settings") : null;
+        return root != null ? ConfigJsonUtils.getJsonObject(root, "settings") : null;
     }
 
     public static synchronized JsonObject loadProfiles() {
         JsonObject root = read();
-        return root != null && root.has("profiles")
-                ? root.getAsJsonObject("profiles") : null;
+        return root != null ? ConfigJsonUtils.getJsonObject(root, "profiles") : null;
     }
 
     public static synchronized JsonObject loadGlobal() {
         JsonObject root = read();
-        return root != null && root.has("global")
-                ? root.getAsJsonObject("global") : null;
+        return root != null ? ConfigJsonUtils.getJsonObject(root, "global") : null;
+    }
+
+    public static synchronized String loadLastActiveProfileId() {
+        JsonObject root = read();
+        return root != null ? ConfigJsonUtils.getString(root, "lastActiveProfile") : null;
     }
 
     public static synchronized JsonObject loadPendingProfileSync() {

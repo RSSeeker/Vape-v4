@@ -172,7 +172,7 @@ public final class ClientSettingsComponentFactory {
 
     private static void lambda$createMainChildren$3() {
         Vape.debugLog("Reloading settings...");
-        Vape.INSTANCE.getSyncThread().loadConfig();
+        Vape.INSTANCE.getSyncThread().reloadConfig();
     }
 
     private static void lambda$createMainChildren$2() {

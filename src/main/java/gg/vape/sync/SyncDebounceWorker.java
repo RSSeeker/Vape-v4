@@ -6,34 +6,23 @@ import gg.vape.utils.SleepUtil;
 
 public class SyncDebounceWorker
 implements Runnable {
-    private static final long DEBOUNCE_MILLIS = 3000L;
     @Override
     public void run() {
         while (!Vape.INSTANCE.isEnabled()) {
-            this.processPendingSave();
-        }
-    }
-
-    private void processPendingSave() {
-        try {
-            SleepUtil.sleep(1000L);
-            if (!Vape.INSTANCE.getPublicProfileSettings().autoSave.getEffectiveValue()) {
-                return;
-            }
-            if (!ClientSettings.INSTANCE.isMainGuiStack() && !ClientSettings.INSTANCE.inputEnabled) {
-                return;
-            }
-            SyncThread sync = Vape.INSTANCE.getSyncThread();
-            long observedRevision = sync.getChangeRevision();
-            if (sync.hasPendingSave()) {
-                SleepUtil.sleep(DEBOUNCE_MILLIS);
-                // Compare and consume under the same lock used by markDirty().
-                // An edit between the timer check and queueing cannot be lost.
-                sync.requestSaveIfUnchanged(observedRevision);
+            try {
+                SleepUtil.sleep(250L);
+                SyncThread sync = Vape.INSTANCE.getSyncThread();
+                long now = System.nanoTime();
+                sync.saveLocalIfDue(now);
+                if (Vape.INSTANCE.getPublicProfileSettings().autoSave.getEffectiveValue()
+                        && (ClientSettings.INSTANCE.isMainGuiStack() || ClientSettings.INSTANCE.inputEnabled)) {
+                    sync.queueCloudSaveIfDue(now);
+                }
+            } catch (Exception failure) {
+                Vape.logThrowable(failure);
             }
         }
-        catch (Exception exception) {
-            Vape.logThrowable(exception);
-        }
+        // The client can unload without terminating the Minecraft JVM.
+        Vape.INSTANCE.getSyncThread().saveLocalSnapshot();
     }
 }

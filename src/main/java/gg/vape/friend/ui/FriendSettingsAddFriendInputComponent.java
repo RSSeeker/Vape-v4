@@ -17,7 +17,7 @@ extends TextInputComponentBase {
             this.setText("");
             return;
         }
-        String[] stringArray = this.getText().split(" ");
+        String[] stringArray = this.getText().trim().split("\\s+", 2);
         String string = stringArray[0];
         String string2 = stringArray.length > 1 ? stringArray[1] : stringArray[0];
         Vape.INSTANCE.getFriendManager().addFriend(new Friend(string, string2));

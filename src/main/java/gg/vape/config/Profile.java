@@ -497,6 +497,8 @@ implements Comparable<Profile> {
         }
         if ((parsedData = ConfigJsonUtils.getJsonObject(object, "data")) != null) {
             this.parseData(parsedData);
+        } else {
+            this.parseData(new JsonObject());
         }
         if ((parsedUpdatedAt = ConfigJsonUtils.getLong(object, "updated")) != null) {
             this.setUpdatedAt(parsedUpdatedAt);

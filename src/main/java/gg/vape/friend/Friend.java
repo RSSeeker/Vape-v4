@@ -8,8 +8,8 @@ import gg.vape.utils.Base64Util;
 
 public class Friend
 extends FriendEntry {
-    private String name;
-    private String alias;
+    private volatile String name;
+    private volatile String alias;
 
     @Override
     public String getName() {
@@ -26,8 +26,11 @@ extends FriendEntry {
     public Friend loadJson(JsonObject jsonObject) {
         this.name = ConfigJsonUtils.getDecodedBase64String(jsonObject, "name_2");
         this.alias = ConfigJsonUtils.getDecodedBase64String(jsonObject, "alias_2");
-        this.setTargeted(ConfigJsonUtils.getBooleanOrFalse(jsonObject, "target"));
+        Boolean target = ConfigJsonUtils.getBoolean(jsonObject, "target");
+        if (target != null) this.setTargeted(target.booleanValue());
         this.loadLegacyFields(jsonObject);
+        if (this.name != null) this.name = this.name.trim();
+        if ((this.alias == null || this.alias.trim().isEmpty()) && this.name != null) this.alias = this.name;
         return this;
     }
 
@@ -63,7 +66,10 @@ extends FriendEntry {
     }
 
     public void setAlias(String alias) {
-        this.alias = alias;
+        String normalized = alias == null || alias.trim().isEmpty() ? this.name : alias.trim();
+        if (normalized != null && normalized.equals(this.alias)) return;
+        this.alias = normalized;
+        if (Vape.INSTANCE.getFriendManager() != null) Vape.INSTANCE.getFriendManager().friendChanged(this);
     }
 }
 
