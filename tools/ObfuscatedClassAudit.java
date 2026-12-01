@@ -68,6 +68,7 @@ public final class ObfuscatedClassAudit {
             "gg/vape/module/render/Search",
             "gg/vape/module/render/SpawnerFinder",
             "gg/vape/module/render/StorageESP",
+            "gg/vape/module/render/Freecam",
             "gg/vape/module/render/esp/ESP2D",
             "gg/vape/module/render/esp/ESP3D",
             "gg/vape/module/render/esp/ESPOutline",

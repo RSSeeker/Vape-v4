@@ -294,6 +294,7 @@ public class MappedClasses {
     public static Class C;
     public static Class zU;
     public static Class VIS_GRAPH;
+    public static Class SECTION_OCCLUSION_GRAPH;
     public static Class z0;
     public static Class qF;
     public static Class z1;
@@ -1396,6 +1397,9 @@ public class MappedClasses {
             DU = MappedClasses.m("net/minecraft/item/ItemPickaxe");
         }
         if (ForgeVersion.MC_1_21_10.d()) {
+            if (ForgeVersion.MC_1_21_11.L()) {
+                SECTION_OCCLUSION_GRAPH = MappedClasses.m("net/minecraft/client/renderer/SectionOcclusionGraph");
+            }
             zf = MappedClasses.m("net/minecraft/client/renderer/state/CameraRenderState");
             l9 = MappedClasses.m("net/minecraft/client/renderer/SubmitNodeCollector");
             SubmitNodeStorage = MappedClasses.m("net/minecraft/client/renderer/SubmitNodeStorage");

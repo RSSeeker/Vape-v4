@@ -87,12 +87,27 @@ extends Mod {
     }
 
     public void removeFakePlayer() {
-        if (this.fakeEntityId != 0 && this.fakePlayer != null && Minecraft.theWorld().isNotNull()) {
-            Minecraft.theWorld().M(this.fakePlayer);
-            ClientSettings.releaseReservedEntityId(this.fakeEntityId);
+        int reservedId = this.fakeEntityId;
+        try {
+            if (reservedId != 0 && this.fakePlayer != null && Minecraft.theWorld().isNotNull()) {
+                Minecraft.theWorld().M(this.fakePlayer);
+            }
+        } finally {
+            if (reservedId != 0) ClientSettings.releaseReservedEntityId(reservedId);
             this.fakeEntityId = 0;
+            this.fakePlayer = null;
         }
-        this.fakePlayer = null;
+    }
+
+    /** Used by modern render hooks; an enabled module may not have captured a world yet. */
+    public boolean isModernCameraActive() {
+        return this.isEnabled() && this.controller instanceof FreecamModernController
+                && ((FreecamModernController)this.controller).isCameraActive();
+    }
+
+    public boolean shouldSuppressModernViewBobbing() {
+        return this.isEnabled() && this.controller instanceof FreecamModernController
+                && ((FreecamModernController)this.controller).shouldSuppressViewBobbing();
     }
 
     @Override

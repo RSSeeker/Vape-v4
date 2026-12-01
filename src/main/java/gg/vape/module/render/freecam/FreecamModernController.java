@@ -55,6 +55,38 @@ extends FreecamController<Freecam> {
     private double posZ;
     private boolean rotationSaved;
     private float savedPrevYaw;
+    private Object capturedWorld;
+    private Object capturedPlayer;
+
+    private boolean isCapturedContext() {
+        return this.capturedWorld != null && this.capturedPlayer != null
+                && Minecraft.theWorld().getObject() == this.capturedWorld
+                && Minecraft.thePlayer().getObject() == this.capturedPlayer;
+    }
+
+    /** True only after this session captured the current world and player. */
+    public boolean isCameraActive() {
+        return this.active && !this.module.initializationPending && !this.module.disableRequested
+                && this.isCapturedContext();
+    }
+
+    /** View bobbing is suppressed only when the fake body is being moved. */
+    public boolean shouldSuppressViewBobbing() {
+        return this.isCameraActive() && this.module.spawnFakePlayer.getEffectiveValue()
+                && this.module.moveFakePlayer.getEffectiveValue();
+    }
+
+    private void removeSessionFakePlayer() {
+        if (this.capturedWorld != null && Minecraft.theWorld().getObject() == this.capturedWorld) {
+            this.module.removeFakePlayer();
+        } else {
+            // The fake belongs to a previous world; never remove it from the
+            // replacement world, but release the reserved local entity ID.
+            if (this.module.fakeEntityId != 0) ClientSettings.releaseReservedEntityId(this.module.fakeEntityId);
+            this.module.fakeEntityId = 0;
+            this.module.fakePlayer = null;
+        }
+    }
 
     private void syncMouseHelper() {
         EntityPlayerSP player = Minecraft.thePlayer();
@@ -162,11 +194,18 @@ extends FreecamController<Freecam> {
     }
 
     private void suppressViewBobbing() {
-        if (!this.isActiveAndEnabled()) {
+        if (!this.shouldSuppressViewBobbing()) {
             this.restoreViewBobbing();
             return;
         }
         this.syncMouseHelper();
+        if (ForgeVersion.MC_26_2.d()) {
+            // The 26.2 renderer snapshots options after camera update. Its
+            // extraction hook suppresses only that frame's snapshot; changing
+            // the real option here could leave the user's setting disabled.
+            this.restoreViewBobbing();
+            return;
+        }
         if (!this.viewBobSaved) {
             this.savedViewBobbing = Minecraft.gameSettings().k();
             this.viewBobSaved = true;
@@ -176,12 +215,13 @@ extends FreecamController<Freecam> {
 
     @EventHandler
     public void onTick(EventPreTick event) {
-        if (Minecraft.theWorld().isNull() || Minecraft.thePlayer().isNull() || Minecraft.thePlayer().w$src$F$15l9epb() <= 0.0f) {
+        if ((this.active && !this.isCapturedContext()) || Minecraft.theWorld().isNull()
+                || Minecraft.thePlayer().isNull() || Minecraft.thePlayer().w$src$F$15l9epb() <= 0.0f) {
             this.module.setEnabled(false, false);
         }
         if (this.module.disableRequested) {
             this.restorePlayerView();
-            this.module.removeFakePlayer();
+            this.removeSessionFakePlayer();
             this.module.completeDisable();
             return;
         }
@@ -189,6 +229,7 @@ extends FreecamController<Freecam> {
         if (this.module.initializationPending || !this.active) {
             this.captureState();
         }
+        if (!this.isCameraActive()) return;
         this.handleMovement();
         this.updateFakePlayer();
         this.applyMovementInput();
@@ -201,7 +242,7 @@ extends FreecamController<Freecam> {
 
     @EventHandler
     public void onPreRenderTick(EventPreRenderTick event) {
-        if (!this.active || OffscreenRenderContext.isRenderingOffscreen()) {
+        if (!this.isCameraActive() || OffscreenRenderContext.isRenderingOffscreen()) {
             return;
         }
         this.suppressViewBobbing();
@@ -216,13 +257,13 @@ extends FreecamController<Freecam> {
 
     @EventHandler
     public void onEntityRendererMouseUpdate(EventEntityRendererMouseUpdate event) {
-        if (!this.active || OffscreenRenderContext.isRenderingOffscreen()) {
+        if (!this.isCameraActive() || OffscreenRenderContext.isRenderingOffscreen()) {
             return;
         }
         this.updateRenderViewPosition(event.getPartialTicks());
-        // 26.2 updates the camera before extraction and may skip renderLevel;
-        // do not leave the local player wearing the temporary camera angles.
-        if (ForgeVersion.MC_26_2.d()) this.restorePlayerRotation();
+        // 1.21.11+ updates the camera before the world-render phase, which
+        // may be skipped. Do not leave temporary camera angles on the player.
+        if (ForgeVersion.MC_1_21_11.d()) this.restorePlayerRotation();
     }
 
     private void spawnFakePlayer() {
@@ -246,6 +287,9 @@ extends FreecamController<Freecam> {
     @Override
     public void onEnable() {
         this.active = false;
+        this.capturedWorld = null;
+        this.capturedPlayer = null;
+        this.rotationSaved = false;
         this.module.initializationPending = true;
         this.captureState();
     }
@@ -274,7 +318,7 @@ extends FreecamController<Freecam> {
 
     @EventHandler
     public void onPreLocalPlayerTick(EventPreLocalPlayerTick event) {
-        if (!this.active) {
+        if (!this.isCameraActive()) {
             return;
         }
         this.applyMovementInput();
@@ -298,7 +342,7 @@ extends FreecamController<Freecam> {
 
     @EventHandler
     public void onKeyBindingState(EventKeyBindingState event) {
-        if (!this.active || !event.isPressed() || event.getKeyBinding() == null) {
+        if (!this.isCameraActive() || !event.isPressed() || event.getKeyBinding() == null) {
             return;
         }
         if (this.isMovementKey(event.getKeyBinding())) {
@@ -308,7 +352,7 @@ extends FreecamController<Freecam> {
 
     @EventHandler
     public void onPreLivingTravel(EventPreLivingTravel event) {
-        if (!this.active) {
+        if (!this.isCameraActive()) {
             return;
         }
         this.applyMovementInput();
@@ -316,7 +360,7 @@ extends FreecamController<Freecam> {
 
     @EventHandler
     public void onPreEntityRendererMouseUpdate(EventPreEntityRendererMouseUpdate event) {
-        if (!this.active || OffscreenRenderContext.isRenderingOffscreen()) {
+        if (!this.isCameraActive() || OffscreenRenderContext.isRenderingOffscreen()) {
             return;
         }
         this.applyCameraToPlayer();
@@ -338,10 +382,8 @@ extends FreecamController<Freecam> {
     }
 
     private void restorePlayerRotation() {
+        if (!this.isCapturedContext()) return;
         EntityPlayerSP entityPlayerSP = Minecraft.thePlayer();
-        if (entityPlayerSP.isNull() || Minecraft.theWorld().isNull()) {
-            return;
-        }
         entityPlayerSP.H(this.bodyYaw);
         entityPlayerSP.D(this.bodyYaw);
         entityPlayerSP.z(this.bodyYaw);
@@ -372,6 +414,8 @@ extends FreecamController<Freecam> {
         this.prevPosZ = this.posZ;
         this.lastMouseX = Minecraft.s().R();
         this.lastMouseY = Minecraft.s().b();
+        this.capturedWorld = Minecraft.theWorld().getObject();
+        this.capturedPlayer = entityPlayerSP.getObject();
         this.active = true;
         this.module.initializationPending = false;
     }
@@ -385,10 +429,8 @@ extends FreecamController<Freecam> {
     }
 
     private void restorePlayerView() {
+        if (!this.isCapturedContext()) return;
         EntityPlayerSP entityPlayerSP = Minecraft.thePlayer();
-        if (entityPlayerSP.isNull() || Minecraft.theWorld().isNull()) {
-            return;
-        }
         entityPlayerSP.H(this.savedYaw);
         entityPlayerSP.D(this.savedPrevYaw);
         entityPlayerSP.z(this.savedYaw);
@@ -402,8 +444,11 @@ extends FreecamController<Freecam> {
     public void onDisable() {
         this.restoreViewBobbing();
         this.restorePlayerRotation();
-        this.module.removeFakePlayer();
+        this.removeSessionFakePlayer();
         this.active = false;
+        this.rotationSaved = false;
+        this.capturedWorld = null;
+        this.capturedPlayer = null;
         this.module.initializationPending = false;
         this.module.disableRequested = false;
     }
@@ -465,13 +510,9 @@ extends FreecamController<Freecam> {
         this.rotationSaved = false;
     }
 
-    private boolean isActiveAndEnabled() {
-        return this.active && this.module.spawnFakePlayer.getEffectiveValue() != false && this.module.moveFakePlayer.getEffectiveValue() != false;
-    }
-
     @EventHandler
     public void onPostTick(EventPostTick event) {
-        if (!this.active) {
+        if (!this.isCameraActive()) {
             return;
         }
         this.applyMovementInput();

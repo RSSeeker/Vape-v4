@@ -37,8 +37,10 @@ public final class FreecamCameraHookTest {
             near(Minecraft.camera.frustum.x, Minecraft.camera.position.x, "frustum X follows the camera");
             near(Minecraft.camera.frustum.y, Minecraft.camera.position.y, "frustum Y follows the camera");
             near(Minecraft.camera.frustum.z, Minecraft.camera.position.z, "frustum Z follows the camera");
-            near(Minecraft.player.yaw, bodyYaw, "26.2 restores player after camera update");
-            near(Minecraft.player.pitch, bodyPitch, "26.2 restores pitch if renderLevel is skipped");
+        }
+        if (version >= 61) {
+            near(Minecraft.player.yaw, bodyYaw, "1.21.11+ restores player after camera update");
+            near(Minecraft.player.pitch, bodyPitch, "1.21.11+ restores pitch if renderLevel is skipped");
         } else {
             near(Minecraft.player.yaw, capturedYaw, "older renderer retains the existing camera phase");
             near(Minecraft.player.pitch, capturedPitch, "older renderer retains its pitch phase");
@@ -63,10 +65,49 @@ public final class FreecamCameraHookTest {
         controller.onPreEntityRendererMouseUpdate(new EventPreEntityRendererMouseUpdate());
         check(Minecraft.player.writes == writes, "shared render-pass claim still blocks camera writes");
         SharedModuleControlClaims.renderPass.blocked = false;
+        check(controller.isCameraActive(), "captured world and player make the camera active");
+        module.disableRequested = true;
+        check(!controller.isCameraActive(), "a pending disable cannot affect renderer culling");
+        module.disableRequested = false;
+        module.spawnFakePlayer.value = true; module.moveFakePlayer.value = true;
+        check(controller.shouldSuppressViewBobbing(), "moving the fake body requests bob suppression");
+        controller.onPreRenderTick(new EventPreRenderTick());
+        if (version >= 110) {
+            check(Minecraft.settings.bobbing && Minecraft.settings.writes == 0,
+                    "26.2 never mutates the user's view-bobbing option");
+        } else {
+            check(!Minecraft.settings.bobbing, "older renderer temporarily suppresses view bobbing");
+            controller.onPostRenderTick(new EventPostRenderTick());
+            check(Minecraft.settings.bobbing, "older renderer restores the user's view-bobbing option");
+        }
         controller.onDisable();
+        check(Minecraft.settings.bobbing, "disabling leaves the original view-bobbing option intact");
+    }
+    private static void replacedContext() {
+        ForgeVersion.version = 110; Minecraft.reset();
+        Freecam module = new Freecam();
+        FreecamModernController controller = new FreecamModernController(module);
+        controller.onEnable();
+        Minecraft.player = new gg.vape.wrapper.impl.EntityPlayerSP();
+        Minecraft.player.yaw = 123; Minecraft.player.pitch = -30;
+        int writes = Minecraft.player.writes;
+        check(!controller.isCameraActive(), "a respawn invalidates the captured camera immediately");
+        controller.onPreRenderTick(new EventPreRenderTick());
+        controller.onPreEntityRendererMouseUpdate(new EventPreEntityRendererMouseUpdate());
+        controller.onEntityRendererMouseUpdate(new EventEntityRendererMouseUpdate(.5f));
+        controller.onDisable();
+        check(Minecraft.player.writes == writes && Minecraft.player.yaw == 123 && Minecraft.player.pitch == -30,
+                "cleanup never writes old rotation to the replacement player");
+        Minecraft.reset(); module = new Freecam(); controller = new FreecamModernController(module); controller.onEnable();
+        module.fakeEntityId = 77; module.fakePlayer = new gg.vape.wrapper.impl.EntityOtherPlayerMP();
+        Minecraft.world = new Object();
+        controller.onDisable();
+        check(module.removals == 0 && module.fakePlayer == null && module.fakeEntityId == 0
+                && gg.vape.config.ClientSettings.released == 77,
+                "a fake from an old world is discarded without removing it from the replacement world");
     }
     public static void main(String[] args) {
-        runVersion(61); runVersion(100); runVersion(110);
+        runVersion(61); runVersion(100); runVersion(110); replacedContext();
         System.out.println("Freecam shared hooks: " + checks + " headless controller assertions passed");
     }
 }

@@ -1,0 +1,61 @@
+package gg.vape.module.render.freecam;
+
+import gg.vape.Vape;
+import gg.vape.module.render.Freecam;
+import gg.vape.render.OffscreenRenderContext;
+import java.util.Map;
+import java.util.WeakHashMap;
+
+/** Small callbacks used by the version-specific terrain and options hooks. */
+public final class FreecamTerrainHooks {
+    private static final Map<Object, Boolean> LAST_CULL = new WeakHashMap<Object, Boolean>();
+    private static volatile boolean failureLogged;
+
+    private FreecamTerrainHooks() {}
+
+    private static Freecam activeFreecam() {
+        try {
+            if (OffscreenRenderContext.isRenderingOffscreen() || Vape.INSTANCE == null
+                    || Vape.INSTANCE.getModManager() == null) return null;
+            Freecam freecam = Vape.INSTANCE.getModManager().getMod(Freecam.class);
+            return freecam != null && freecam.isModernCameraActive() ? freecam : null;
+        } catch (Throwable failure) {
+            // These callbacks run inside Minecraft's renderer: an unavailable
+            // mapping must never prevent the game from drawing its own world.
+            if (!failureLogged) {
+                failureLogged = true;
+                Vape.logThrowable(failure);
+            }
+            return null;
+        }
+    }
+
+    public static boolean effectiveCull(boolean original) {
+        return original && activeFreecam() == null;
+    }
+
+    /**
+     * 1.21.11's graph does not notice changes to the culling argument by
+     * itself. Return bit 0 = effective cull and bit 1 = graph needs a full
+     * update. Weak keys do not keep old worlds/graphs alive after disconnect.
+     */
+    public static int graphCullFlags(Object graph, boolean original) {
+        if (graph == null) return original ? 1 : 0;
+        // Offscreen rendering may use the very same graph as the main view.
+        // Preserve its original culling mode, but track the transition so that
+        // both the offscreen pass and the subsequent main pass rebuild it.
+        boolean effective = effectiveCull(original);
+        boolean changed;
+        synchronized (LAST_CULL) {
+            Boolean previous = LAST_CULL.put(graph, effective);
+            changed = previous == null ? effective != original : previous.booleanValue() != effective;
+        }
+        return (effective ? 1 : 0) | (changed ? 2 : 0);
+    }
+
+    /** 26.2 snapshots options for a frame; never change the user's option. */
+    public static boolean effectiveViewBobbing(boolean original) {
+        Freecam freecam = activeFreecam();
+        return original && (freecam == null || !freecam.shouldSuppressModernViewBobbing());
+    }
+}

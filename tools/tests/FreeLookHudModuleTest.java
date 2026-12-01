@@ -244,11 +244,10 @@ public final class FreeLookHudModuleTest {
         module.onPreMouseUpdate(new EventPreEntityRendererMouseUpdate());
         writes = Minecraft.player.writes;
         module.onCameraUpdated(new EventEntityRendererMouseUpdate());
-        check(Minecraft.player.writes == writes, "pre-26.2 retains its existing post-render restoration hook");
-        module.onPostMouseUpdate(new EventPostEntityRendererMouseUpdate());
-        check(Minecraft.player.writes > writes, "pre-26.2 post-render hook restores the player");
+        check(Minecraft.player.writes > writes, "1.21.11 restores the player immediately after camera setup");
+        near(Minecraft.player.yaw, FreeLookHudModule.getSavedPitch(), "1.21.11 does not leave camera yaw on the player if world rendering is skipped");
         module.onPostRenderWorldPass(new EventPostRenderWorldPass());
-        near(Minecraft.player.yaw, FreeLookHudModule.getRenderPitch(), "pre-26.2 still reapplies the camera after world extraction");
+        near(Minecraft.player.yaw, FreeLookHudModule.getSavedPitch(), "1.21.11 does not reapply camera yaw after world rendering");
         module.onPostMouseUpdate(new EventPostEntityRendererMouseUpdate());
         module.getBind().down = false; tick(module);
         Minecraft.player = new State(10, 0); ForgeVersion.version = 15;

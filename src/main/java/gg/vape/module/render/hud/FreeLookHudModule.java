@@ -109,10 +109,10 @@ extends HudModule {
         if (!this.enabled || OffscreenRenderContext.isRenderingOffscreen()) {
             return;
         }
-        // In 26.2 the camera has already captured its rotation during update;
-        // extraction/rendering are separate and renderLevel can be skipped.
-        // Do not put camera angles back onto the player after extraction.
-        if (ForgeVersion.MC_26_2.d()) return;
+        // Since 1.21.11 the camera captures its rotation during updateCamera,
+        // before the world-render phase, which can be skipped. Never put the
+        // temporary camera angles back onto the player after that update.
+        if (ForgeVersion.MC_1_21_11.d()) return;
         if (RotationManager.INSTANCE.hasAdaptiveController() && Vape.INSTANCE.getClientSettings().thirdPersonAimView.getEffectiveValue().booleanValue()) {
             return;
         }
@@ -244,10 +244,9 @@ extends HudModule {
 
     @EventHandler(priority=EventPriority.LOWEST)
     public synchronized void onCameraUpdated(EventEntityRendererMouseUpdate event) {
-        // 26.2 updates the camera separately from renderLevel, which can be
-        // skipped. Restore immediately after camera setup as well as at the
-        // existing post-render hook so the player is not left rotated.
-        if (ForgeVersion.MC_26_2.d() && active && !OffscreenRenderContext.isRenderingOffscreen()) this.restorePlayerView();
+        // 1.21.11+ updates the camera separately from renderLevel, which can
+        // be skipped. Restore as soon as the camera has captured its angles.
+        if (ForgeVersion.MC_1_21_11.d() && active && !OffscreenRenderContext.isRenderingOffscreen()) this.restorePlayerView();
     }
 
     public static boolean isActive() {

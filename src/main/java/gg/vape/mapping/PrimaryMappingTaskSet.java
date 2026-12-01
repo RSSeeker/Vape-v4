@@ -31,6 +31,9 @@ extends MappingTaskSet {
         JavassistMappingTask.p(EventFogDensity.class);
         JavassistMappingTask.p(RenderBatchFlushCallbackMarker.class);
         JavassistMappingTask.p(InsertedCallbackLockMarker.class);
+        if (ForgeVersion.MC_1_21_11.L() || ForgeVersion.MC_26_2.d()) {
+            JavassistMappingTask.p(gg.vape.module.render.freecam.FreecamTerrainHooks.class);
+        }
         if (ForgeVersion.MC_26_2.d()) {
             JavassistMappingTask.p(EventRender2DHudCallback.class);
             JavassistMappingTask.p(EventRender2DGuiCallback.class);
@@ -58,6 +61,18 @@ extends MappingTaskSet {
         this.D.add(new EntityRendererEventMappingTask());
         if (ForgeVersion.MC_1_21_4.d()) {
             this.D.add(new RenderTickEventMappingTask());
+        }
+        if (ForgeVersion.MC_1_21_11.L() && MappedClasses.SECTION_OCCLUSION_GRAPH != null
+                && MappedClasses.lt != null && MappedClasses.qh != null) {
+            this.D.add(new FreecamTerrainGraphMappingTask());
+        }
+        if (ForgeVersion.MC_26_2.d()) {
+            if (MappedClasses.lt != null && MappedClasses.zf != null) {
+                this.D.add(new FreecamCameraStateMappingTask());
+            }
+            if (MappedClasses.FW != null) {
+                this.D.add(new FreecamOptionsMappingTask());
+            }
         }
         this.D.add(new PlayerTickEventMappingTask());
         this.D.add(new EntityLivingBaseEventMappingTask());

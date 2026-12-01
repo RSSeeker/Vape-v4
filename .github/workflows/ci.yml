@@ -218,6 +218,8 @@ jobs:
           $asmTreeRoot = Join-Path $gradleHome 'caches/modules-2/files-2.1/org.ow2.asm/asm-tree/9.7.1'
           $asmTree = @(Get-ChildItem -Path $asmTreeRoot -Filter 'asm-tree-9.7.1.jar' -File -Recurse)
           if ($javassist.Count -ne 1 -or $asm.Count -ne 1 -or $asmTree.Count -ne 1) { throw 'Expected one each of the Gradle-resolved Javassist, ASM and ASM tree JARs.' }
+          & python -B -X utf8 tools/tests/run_freecam_terrain_tests.py --classpath $javassist[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & python -B -X utf8 tools/tests/run_render_hook_integration_tests.py --javassist $javassist[0].FullName --asm $asm[0].FullName --asm-tree $asmTree[0].FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & python -B -X utf8 tools/tests/run_attack_hook_integration_tests.py --javassist $javassist[0].FullName --asm $asm[0].FullName --asm-tree $asmTree[0].FullName
