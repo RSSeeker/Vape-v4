@@ -21,8 +21,10 @@ public:
     int run(int showCommand);
 
 #ifdef INEVITABLE_LAUNCHER_RENDER_TEST
-    // Test-only: exercise the same GDI+ start page on an offscreen bitmap.
+    // Test-only: exercise the same GDI+ page and message handling with an inert model.
     bool renderSelectionPreview(const wchar_t* outputPath);
+    void attachTestWindow(HWND window) { window_ = window; }
+    void dispatchTestMessage(UINT message, WPARAM wParam, LPARAM lParam) { handleMessage(message, wParam, lParam); }
 #endif
 
 private:
@@ -61,6 +63,7 @@ private:
         float width, float height) const;
     std::unique_ptr<Gdiplus::Image> loadImage(int resourceId);
     void updateFrame();
+    void updateScale(ControllerPage page);
     void drawTransitionMasks(Gdiplus::Graphics& graphics);
     void selectionKey(WPARAM key);
     bool pointerIn(float x, float y, float width, float height) const;

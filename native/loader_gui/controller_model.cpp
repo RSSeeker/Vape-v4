@@ -219,10 +219,7 @@ ControllerModel::ControllerModel() {
 void ControllerModel::initializeAutoInject() {
     const std::wstring setting = cacheDirectory() + L"auto.preference";
     std::wifstream input(setting);
-    int enabled = 1;
-    if (input >> enabled) {
-        autoInjectEnabled_ = enabled != 0;
-    }
+    autoInjectEnabled_ = LauncherPreferences::readAutoInject(input);
     autoInjectArmed_ = false;
     autoInjectDone_ = false;
     autoInjectTarget_ = 0;

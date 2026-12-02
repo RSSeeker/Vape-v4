@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "local_controller_service.h"
+#include "launcher_preferences.h"
 
 enum class ControllerPage {
     Login,
@@ -54,12 +55,9 @@ public:
     // Windows mark the loader "Not Responding" before anything happened.
     bool startInjection(std::uint32_t processId, bool reportFailure = true);
     bool injectionRunning() const;
-    // Automatic injection: when the loader starts with no Java process running
-    // it arms a watchdog and injects into the first Minecraft window it sees,
-    // mirroring the "attach early on launch" behaviour of other injectors. When
-    // a Java process already exists at startup the watchdog stays disarmed and
-    // the user picks the process by hand (injecting into an already running
-    // game mid-session is much less reliable).
+    // Auto injection is off for new installations. When enabled, it watches
+    // newly started games; existing Java processes remain manual selections.
+    // A saved choice is restored on the next launch.
     bool autoInjectEnabled() const;
     void setAutoInjectEnabled(bool enabled);
     bool autoInjectArmed() const;
@@ -111,7 +109,7 @@ private:
     std::chrono::steady_clock::time_point stageStarted_{};
     std::chrono::steady_clock::time_point lastMinecraftRefresh_{};
 
-    bool autoInjectEnabled_{true};
+    bool autoInjectEnabled_{LauncherPreferences::AutoInjectDefault};
     bool autoInjectArmed_{};
     bool autoInjectDone_{};
     std::uint32_t autoInjectTarget_{};

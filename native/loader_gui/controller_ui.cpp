@@ -115,8 +115,8 @@ int ControllerUi::run(int showCommand) {
     RegisterClassExW(&klass);
 
     const UINT dpi = GetDpiForSystem();
-    const int clientWidth = MulDiv(824, dpi, 96);
-    const int clientHeight = MulDiv(484, dpi, 96);
+    const int clientWidth = MulDiv(static_cast<int>(CanvasWidth), dpi, 96);
+    const int clientHeight = MulDiv(static_cast<int>(CanvasHeight), dpi, 96);
     RECT bounds{0, 0, clientWidth, clientHeight};
     AdjustWindowRectExForDpi(&bounds, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU |
         WS_MINIMIZEBOX, FALSE, 0, dpi);
@@ -164,6 +164,16 @@ bool ControllerUi::pointerIn(float x, float y, float width, float height) const 
     return hit(mouseX_, mouseY_, x, y, width, height);
 }
 
+void ControllerUi::updateScale(ControllerPage page) {
+    RECT client{};
+    if (!window_ || !GetClientRect(window_, &client)) return;
+    const bool selection = page == ControllerPage::MinecraftSelection;
+    const float logicalWidth = LauncherLayout::pageWidth(selection);
+    const float logicalHeight = LauncherLayout::pageHeight(selection);
+    scaleX_ = static_cast<float>(std::max<LONG>(1, client.right - client.left)) / logicalWidth;
+    scaleY_ = static_cast<float>(std::max<LONG>(1, client.bottom - client.top)) / logicalHeight;
+}
+
 void ControllerUi::updateFrame() {
     const auto now = std::chrono::steady_clock::now();
     const double delta = std::clamp(std::chrono::duration<double>(now - lastFrame_).count(),
@@ -175,6 +185,7 @@ void ControllerUi::updateFrame() {
     if (page != lastPage_) {
         lastPage_ = page;
         pageChanged_ = now;
+        mouseX_ = mouseY_ = -1.0f; // legacy pages use a different logical canvas
         if (page == ControllerPage::Loading) {
             loadingProgress_ = 0.05f;
             previousLoadingStage_ = model_.loadingStage();
@@ -258,6 +269,7 @@ LRESULT ControllerUi::handleMessage(UINT message, WPARAM wParam, LPARAM lParam) 
         if (wParam == 1) updateFrame();
         return 0;
     case WM_MOUSEMOVE: {
+        updateScale(model_.page());
         mouseX_ = static_cast<float>(GET_X_LPARAM(lParam)) / scaleX_;
         mouseY_ = static_cast<float>(GET_Y_LPARAM(lParam)) / scaleY_;
         if (!trackingMouse_) {
@@ -287,9 +299,10 @@ LRESULT ControllerUi::handleMessage(UINT message, WPARAM wParam, LPARAM lParam) 
         }
         return 0;
     case WM_LBUTTONDOWN: {
+        const auto page = model_.page();
+        updateScale(page);
         const float x = static_cast<float>(GET_X_LPARAM(lParam)) / scaleX_;
         const float y = static_cast<float>(GET_Y_LPARAM(lParam)) / scaleY_;
-        const auto page = model_.page();
         if (page == ControllerPage::Login) {
             if (hit(x, y, 278, 183, 268, 36)) focus_ = Focus::Username;
             else if (hit(x, y, 278, 231, 268, 36)) focus_ = Focus::Password;
@@ -502,17 +515,20 @@ void ControllerUi::paint() {
         graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
         graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-        scaleX_ = static_cast<float>(width) / CanvasWidth;
-        scaleY_ = static_cast<float>(height) / CanvasHeight;
+        const auto page = model_.page();
+        updateScale(page);
+        const bool selection = page == ControllerPage::MinecraftSelection;
+        const float logicalWidth = LauncherLayout::pageWidth(selection);
+        const float logicalHeight = LauncherLayout::pageHeight(selection);
         graphics.ScaleTransform(scaleX_, scaleY_);
         Gdiplus::SolidBrush background(Gdiplus::Color(255, 13, 10, 22));
-        graphics.FillRectangle(&background, 0.0f, 0.0f, CanvasWidth, CanvasHeight);
+        graphics.FillRectangle(&background, 0.0f, 0.0f, logicalWidth, logicalHeight);
         Gdiplus::SolidBrush accent(Gdiplus::Color(255, 142, 92, 192));
-        graphics.FillRectangle(&accent, 0.0f, 0.0f, CanvasWidth, 3.0f);
+        graphics.FillRectangle(&accent, 0.0f, 0.0f, logicalWidth, 3.0f);
         Gdiplus::Pen frame(Gdiplus::Color(255, 51, 39, 65), 1.0f);
-        graphics.DrawRectangle(&frame, 12.0f, 14.0f, CanvasWidth - 24.0f, CanvasHeight - 28.0f);
+        graphics.DrawRectangle(&frame, 12.0f, 14.0f, logicalWidth - 24.0f, logicalHeight - 28.0f);
 
-        switch (model_.page()) {
+        switch (page) {
         case ControllerPage::Login: drawLogin(graphics); break;
         case ControllerPage::BrowserAuth: drawBrowserAuth(graphics); break;
         case ControllerPage::MinecraftSelection: drawMinecraftSelection(graphics); break;
@@ -523,7 +539,7 @@ void ControllerUi::paint() {
         case ControllerPage::Error: drawError(graphics); break;
         }
         // The remade starting screen supplies its own artwork and controls.
-        if (model_.page() != ControllerPage::MinecraftSelection) drawTransitionMasks(graphics);
+        if (page != ControllerPage::MinecraftSelection) drawTransitionMasks(graphics);
     } // Flush and release GDI+ before copying or deleting its backing DC.
 
     BitBlt(target, 0, 0, width, height, bufferDc, 0, 0, SRCCOPY);
@@ -834,173 +850,164 @@ void ControllerUi::drawMinecraftSelection(Gdiplus::Graphics& graphics) {
     using namespace LauncherLayout;
     const auto processes = model_.minecraftProcesses();
     const std::size_t page = clampPage(selectionPage_, processes.size());
+    constexpr float contentX = Card.x + 26.0f;
+    constexpr float contentWidth = Card.width - 52.0f;
 
-    // A single embedded, offline image establishes the lunar artwork on the
-    // page the user actually sees at startup. No network request is needed.
+    // Offline artwork, composed for this 16:9 page. The supplied wordmark is
+    // retained and gently relit; no external image or font request is made.
     if (eclipseBackground_ && eclipseBackground_->GetLastStatus() == Gdiplus::Ok) {
         graphics.DrawImage(eclipseBackground_.get(), Gdiplus::RectF(0, 0, Width, Height),
             0.0f, 0.0f, static_cast<float>(eclipseBackground_->GetWidth()),
             static_cast<float>(eclipseBackground_->GetHeight()), Gdiplus::UnitPixel);
     } else {
-        Gdiplus::SolidBrush fallback(Gdiplus::Color(255, 13, 9, 25));
+        Gdiplus::SolidBrush fallback(Gdiplus::Color(255, 11, 8, 15));
         graphics.FillRectangle(&fallback, 0.0f, 0.0f, Width, Height);
     }
-    Gdiplus::LinearGradientBrush sideShade(Gdiplus::PointF(300, 0), Gdiplus::PointF(824, 0),
-        Gdiplus::Color(0, 7, 4, 15), Gdiplus::Color(220, 7, 4, 15));
-    graphics.FillRectangle(&sideShade, 300.0f, 0.0f, 524.0f, Height);
-    Gdiplus::LinearGradientBrush bottomShade(Gdiplus::PointF(0, 285), Gdiplus::PointF(0, 484),
-        Gdiplus::Color(0, 7, 4, 15), Gdiplus::Color(225, 7, 4, 15));
-    graphics.FillRectangle(&bottomShade, 0.0f, 285.0f, 415.0f, 199.0f);
-
-    // Soft halo behind the supplied purple wordmark, keeping its dark edges
-    // legible over the moon without modifying the artwork itself.
-    Gdiplus::GraphicsPath haloPath;
-    haloPath.AddEllipse(30.0f, 14.0f, 316.0f, 150.0f);
-    Gdiplus::PathGradientBrush halo(&haloPath);
-    halo.SetCenterColor(Gdiplus::Color(105, 187, 151, 224));
-    Gdiplus::Color haloEdge(0, 187, 151, 224);
-    INT haloColors = 1;
-    halo.SetSurroundColors(&haloEdge, &haloColors);
-    graphics.FillPath(&halo, &haloPath);
     if (inevitableWordmark_ && inevitableWordmark_->GetLastStatus() == Gdiplus::Ok) {
-        graphics.DrawImage(inevitableWordmark_.get(), 48.0f, 38.0f, 270.0f, 101.6f);
+        graphics.DrawImage(inevitableWordmark_.get(), 48.0f, 19.0f, 312.0f, 128.0f);
     } else {
-        drawText(graphics, L"INEVITABLE", 48, 52, 280, 64, 32,
-            Gdiplus::Color(255, 226, 209, 249), true);
+        Gdiplus::FontFamily family(L"Georgia");
+        Gdiplus::Font font(&family, 42.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+        Gdiplus::SolidBrush wordmark(Gdiplus::Color(255, 179, 140, 209));
+        graphics.DrawString(L"Inevitable", -1, &font, Gdiplus::PointF(54.0f, 42.0f), &wordmark);
     }
-    drawRoundedRect(graphics, 48, 335, 133, 24, 12,
-        Gdiplus::Color(150, 41, 29, 59), Gdiplus::Color(150, 137, 101, 174));
-    drawText(graphics, ls(Ls::LauncherEyebrow), 57, 335, 115, 24, 9,
-        Gdiplus::Color(255, 220, 201, 240), true, Gdiplus::StringAlignmentCenter);
-    drawText(graphics, ls(Ls::LauncherHeroTitle), 47, 369, 348, 35, 23,
-        Gdiplus::Color(255, 248, 243, 255), true);
-    drawText(graphics, ls(Ls::LauncherHeroDetail), 48, 408, 338, 23, 12,
-        Gdiplus::Color(255, 191, 181, 206));
-    drawText(graphics, L"V" INEVITABLE_VERSION_W, 48, 445, 86, 18, 10,
-        Gdiplus::Color(255, 151, 132, 172), true);
+    drawRoundedRect(graphics, 54, 402, 132, 23, 11,
+        Gdiplus::Color(172, 37, 28, 47), Gdiplus::Color(155, 112, 86, 136));
+    drawText(graphics, ls(Ls::LauncherEyebrow), 61, 402, 118, 23, 9,
+        Gdiplus::Color(255, 211, 193, 226), true, Gdiplus::StringAlignmentCenter);
+    drawText(graphics, ls(Ls::LauncherHeroTitle), 52, 433, 392, 32, 25,
+        Gdiplus::Color(255, 248, 244, 251), true);
+    drawText(graphics, ls(Ls::LauncherHeroDetail), 54, 469, 385, 20, 12,
+        Gdiplus::Color(255, 171, 161, 180));
+    drawText(graphics, L"V" INEVITABLE_VERSION_W, 54, 506, 86, 17, 10,
+        Gdiplus::Color(255, 132, 118, 143), true);
 
-    // Rounded translucent card, with a restrained border and a clear
-    // separation between choosing a process and automatic injection.
-    drawRoundedRect(graphics, Card.x + 1, Card.y + 5, Card.width, Card.height, 16,
+    // A quiet translucent panel with a low-contrast edge and a restrained
+    // purple halo. Its content is the real process list, never example rows.
+    drawRoundedRect(graphics, Card.x - 3, Card.y - 2, Card.width + 6, Card.height + 6, 22,
+        Gdiplus::Color(20, 114, 74, 144));
+    drawRoundedRect(graphics, Card.x + 1, Card.y + 5, Card.width, Card.height, 19,
         Gdiplus::Color(100, 0, 0, 0));
-    drawRoundedRect(graphics, Card.x, Card.y, Card.width, Card.height, 16,
-        Gdiplus::Color(236, 15, 12, 24), Gdiplus::Color(190, 93, 69, 116));
-    Gdiplus::SolidBrush dot(Gdiplus::Color(255, 175, 126, 234));
-    graphics.FillEllipse(&dot, 440.0f, 48.0f, 6.0f, 6.0f);
-    drawText(graphics, ls(Ls::LauncherEyebrow), 452, 42, 215, 18, 10,
-        Gdiplus::Color(255, 175, 153, 199), true);
-    drawRoundedRect(graphics, 711, 39, 65, 23, 11,
-        Gdiplus::Color(255, 39, 29, 52), Gdiplus::Color(255, 71, 53, 88));
-    drawText(graphics, L"V" INEVITABLE_VERSION_W, 711, 39, 65, 23, 10,
-        Gdiplus::Color(255, 210, 187, 234), true, Gdiplus::StringAlignmentCenter);
-    drawText(graphics, ls(Ls::LauncherHeading), 439, 75, 337, 30, 22,
-        Gdiplus::Color(255, 247, 242, 253), true);
-    drawText(graphics, ls(Ls::LauncherIntro), 439, 108, 337, 19, 12,
-        Gdiplus::Color(255, 166, 154, 181));
-    drawText(graphics, ls(Ls::LauncherWorldHint), 439, 128, 337, 18, 10,
-        Gdiplus::Color(255, 183, 151, 208));
-    drawText(graphics, ls(Ls::LauncherRunningGames), 439, 153, 240, 21, 10,
-        Gdiplus::Color(255, 173, 156, 191), true);
+    drawRoundedRect(graphics, Card.x, Card.y, Card.width, Card.height, 19,
+        Gdiplus::Color(237, 19, 15, 27), Gdiplus::Color(190, 91, 71, 105));
+    Gdiplus::SolidBrush dot(Gdiplus::Color(255, 179, 138, 211));
+    graphics.FillEllipse(&dot, contentX, 52.0f, 7.0f, 7.0f);
+    drawText(graphics, ls(Ls::LauncherEyebrow), contentX + 15, 45, 220, 20, 10,
+        Gdiplus::Color(255, 174, 156, 188), true);
+    drawRoundedRect(graphics, 849, 43, 61, 24, 12,
+        Gdiplus::Color(255, 38, 30, 46), Gdiplus::Color(210, 85, 68, 98));
+    drawText(graphics, L"V" INEVITABLE_VERSION_W, 849, 43, 61, 24, 10,
+        Gdiplus::Color(255, 205, 187, 219), true, Gdiplus::StringAlignmentCenter);
+    drawText(graphics, ls(Ls::LauncherHeading), contentX, 81, contentWidth, 34, 25,
+        Gdiplus::Color(255, 247, 242, 251), true);
+    drawText(graphics, ls(Ls::LauncherIntro), contentX, 116, contentWidth, 20, 12,
+        Gdiplus::Color(255, 166, 154, 178));
+    drawText(graphics, ls(Ls::LauncherWorldHint), contentX, 137, contentWidth, 17, 10,
+        Gdiplus::Color(255, 164, 143, 179));
+    drawText(graphics, ls(Ls::LauncherRunningGames), contentX, 160, 250, 28, 10,
+        Gdiplus::Color(255, 171, 155, 185), true);
     const bool refreshHover = pointerIn(Refresh.x, Refresh.y, Refresh.width, Refresh.height);
-    drawRoundedRect(graphics, Refresh.x, Refresh.y, Refresh.width, Refresh.height, 7,
-        refreshHover ? Gdiplus::Color(255, 63, 45, 78) : Gdiplus::Color(255, 42, 32, 53),
-        selectionFocus_ == SelectionFocus::Refresh ? Gdiplus::Color(255, 199, 155, 244)
-                                                   : Gdiplus::Color(255, 79, 59, 94));
+    drawRoundedRect(graphics, Refresh.x, Refresh.y, Refresh.width, Refresh.height, 8,
+        refreshHover ? Gdiplus::Color(255, 57, 44, 68) : Gdiplus::Color(255, 38, 31, 47),
+        selectionFocus_ == SelectionFocus::Refresh ? Gdiplus::Color(255, 190, 155, 220)
+                                                   : Gdiplus::Color(255, 79, 63, 91));
     drawText(graphics, ls(Ls::LauncherRefresh), Refresh.x, Refresh.y, Refresh.width, Refresh.height,
-        11, Gdiplus::Color(255, 225, 211, 239), true, Gdiplus::StringAlignmentCenter);
+        11, Gdiplus::Color(255, 222, 209, 231), true, Gdiplus::StringAlignmentCenter);
 
     if (processes.empty()) {
-        Gdiplus::Pen circle(Gdiplus::Color(255, 91, 71, 112), 1.5f);
-        graphics.DrawEllipse(&circle, 586.0f, 206.0f, 44.0f, 44.0f);
-        Gdiplus::Pen center(Gdiplus::Color(255, 187, 153, 221), 1.5f);
-        graphics.DrawLine(&center, 598.0f, 228.0f, 618.0f, 228.0f);
-        graphics.DrawLine(&center, 608.0f, 218.0f, 608.0f, 238.0f);
+        Gdiplus::Pen circle(Gdiplus::Color(255, 84, 69, 96), 1.3f);
+        graphics.DrawEllipse(&circle, 695.0f, 211.0f, 42.0f, 42.0f);
+        Gdiplus::Pen center(Gdiplus::Color(255, 164, 137, 185), 1.4f);
+        graphics.DrawLine(&center, 706.0f, 232.0f, 726.0f, 232.0f);
+        graphics.DrawLine(&center, 716.0f, 222.0f, 716.0f, 242.0f);
         const bool waiting = model_.autoInjectArmed();
         drawText(graphics, ls(waiting ? Ls::AutoInjectWaitingTitle : Ls::LauncherNoGames),
-            439, 260, 337, 25, 14, Gdiplus::Color(255, 232, 223, 242), true,
+            contentX, 265, contentWidth, 26, 14, Gdiplus::Color(255, 227, 217, 234), true,
             Gdiplus::StringAlignmentCenter);
         drawText(graphics, ls(waiting ? Ls::AutoInjectWaitingDetail : Ls::LauncherNoGamesDetail),
-            439, 288, 337, 30, 11, Gdiplus::Color(255, 158, 145, 173), false,
+            contentX + 8, 293, contentWidth - 16, 34, 11, Gdiplus::Color(255, 150, 139, 160), false,
             Gdiplus::StringAlignmentCenter, true);
     } else {
         const std::size_t first = page * RowsPerPage;
         for (std::size_t row = 0; row < RowsPerPage && first + row < processes.size(); ++row) {
             const MinecraftProcess& process = processes[first + row];
             const Rect box = processRow(row);
+            const Rect button = processButton(row);
             const bool hovered = !process.alreadyInjected && pointerIn(box.x, box.y, box.width, box.height);
+            const bool buttonHovered = !process.alreadyInjected && pointerIn(button.x, button.y, button.width, button.height);
             const bool focused = selectionFocus_ == SelectionFocus::Process && selectedProcessId_ == process.pid;
-            drawRoundedRect(graphics, box.x, box.y, box.width, box.height, 8,
-                process.alreadyInjected ? Gdiplus::Color(255, 24, 20, 31)
-                    : hovered ? Gdiplus::Color(255, 48, 34, 61) : Gdiplus::Color(255, 32, 25, 41),
-                focused ? Gdiplus::Color(255, 199, 155, 244) : Gdiplus::Color(255, 67, 51, 79));
-            Gdiplus::SolidBrush processDot(process.alreadyInjected ? Gdiplus::Color(255, 102, 89, 114)
-                                                                   : Gdiplus::Color(255, 172, 121, 224));
-            graphics.FillEllipse(&processDot, box.x + 12, box.y + 20, 7.0f, 7.0f);
-            const float titleWidth = 218.0f;
+            drawRoundedRect(graphics, box.x, box.y, box.width, box.height, 10,
+                process.alreadyInjected ? Gdiplus::Color(255, 28, 24, 34)
+                    : hovered ? Gdiplus::Color(255, 42, 33, 51) : Gdiplus::Color(255, 33, 27, 40),
+                focused ? Gdiplus::Color(255, 190, 155, 220) : Gdiplus::Color(255, 65, 52, 74));
+            Gdiplus::SolidBrush processDot(process.alreadyInjected ? Gdiplus::Color(255, 121, 109, 129)
+                                                                   : Gdiplus::Color(255, 181, 139, 210));
+            graphics.FillEllipse(&processDot, box.x + 14, box.y + 24, 8.0f, 8.0f);
+            const float titleWidth = button.x - (box.x + 31) - 14;
             drawText(graphics, ellipsize(graphics, process.title, 12.0f, titleWidth),
-                box.x + 26, box.y + 5, titleWidth, 20, 12,
-                Gdiplus::Color(255, 235, 228, 243), true);
-            drawText(graphics, L"PID " + std::to_wstring(process.pid), box.x + 26, box.y + 24,
-                titleWidth, 17, 10, Gdiplus::Color(255, 146, 132, 161));
+                box.x + 31, box.y + 7, titleWidth, 21, 12,
+                Gdiplus::Color(255, 237, 231, 241), true);
+            drawText(graphics, L"PID " + std::to_wstring(process.pid), box.x + 31, box.y + 29,
+                titleWidth, 17, 10, Gdiplus::Color(255, 148, 135, 158));
+            drawRoundedRect(graphics, button.x, button.y, button.width, button.height, 7,
+                process.alreadyInjected ? Gdiplus::Color(255, 40, 34, 46)
+                    : buttonHovered ? Gdiplus::Color(255, 117, 84, 141) : Gdiplus::Color(255, 91, 65, 112),
+                process.alreadyInjected ? Gdiplus::Color(255, 62, 52, 70) : Gdiplus::Color(255, 132, 100, 153));
             drawText(graphics, ls(process.alreadyInjected ? Ls::LauncherLoaded : Ls::LauncherInject),
-                box.x + 252, box.y + 4, 75, 40, 9,
-                process.alreadyInjected ? Gdiplus::Color(255, 125, 113, 138)
-                                        : Gdiplus::Color(255, 211, 176, 244),
+                button.x, button.y, button.width, button.height, 9,
+                process.alreadyInjected ? Gdiplus::Color(255, 151, 139, 158)
+                                        : Gdiplus::Color(255, 246, 238, 250),
                 true, Gdiplus::StringAlignmentCenter);
         }
-        if (pageCount(processes.size()) > 1) {
-            drawText(graphics, std::to_wstring(page + 1) + L" / " + std::to_wstring(pageCount(processes.size())),
-                648, 347, 48, 24, 10, Gdiplus::Color(255, 159, 144, 174), false,
-                Gdiplus::StringAlignmentCenter);
-            const auto pager = [&](const Rect& box, bool enabled, bool next) {
-                const bool hovered = enabled && pointerIn(box.x, box.y, box.width, box.height);
-                drawRoundedRect(graphics, box.x, box.y, box.width, box.height, 6,
-                    hovered ? Gdiplus::Color(255, 62, 44, 75) : Gdiplus::Color(255, 36, 28, 45),
-                    Gdiplus::Color(255, 67, 51, 79));
-                Gdiplus::Pen chevron(enabled ? Gdiplus::Color(255, 225, 211, 239)
-                                             : Gdiplus::Color(255, 90, 77, 102), 1.5f);
-                const float centerX = box.x + box.width / 2.0f;
-                const float centerY = box.y + box.height / 2.0f;
-                const float direction = next ? 1.0f : -1.0f;
-                graphics.DrawLine(&chevron, centerX - direction * 2, centerY - 4, centerX + direction * 2, centerY);
-                graphics.DrawLine(&chevron, centerX + direction * 2, centerY, centerX - direction * 2, centerY + 4);
-            };
-            pager(Previous, page > 0, false);
-            pager(Next, page + 1 < pageCount(processes.size()), true);
-        }
+        drawText(graphics, std::to_wstring(page + 1) + L" / " + std::to_wstring(pageCount(processes.size())),
+            774, 389, 52, 26, 11, Gdiplus::Color(255, 158, 145, 169), false,
+            Gdiplus::StringAlignmentCenter);
+        const auto pager = [&](const Rect& box, bool enabled, bool next) {
+            const bool hovered = enabled && pointerIn(box.x, box.y, box.width, box.height);
+            drawRoundedRect(graphics, box.x, box.y, box.width, box.height, 7,
+                hovered ? Gdiplus::Color(255, 56, 43, 65) : Gdiplus::Color(255, 34, 28, 41),
+                Gdiplus::Color(255, 66, 53, 75));
+            Gdiplus::Pen chevron(enabled ? Gdiplus::Color(255, 220, 205, 229)
+                                         : Gdiplus::Color(255, 88, 77, 96), 1.5f);
+            const float centerX = box.x + box.width / 2.0f;
+            const float centerY = box.y + box.height / 2.0f;
+            const float direction = next ? 1.0f : -1.0f;
+            graphics.DrawLine(&chevron, centerX - direction * 2, centerY - 4, centerX + direction * 2, centerY);
+            graphics.DrawLine(&chevron, centerX + direction * 2, centerY, centerX - direction * 2, centerY + 4);
+        };
+        pager(Previous, page > 0, false);
+        pager(Next, page + 1 < pageCount(processes.size()), true);
     }
 
-    Gdiplus::Pen divider(Gdiplus::Color(255, 53, 40, 64), 1.0f);
-    graphics.DrawLine(&divider, 439.0f, 374.0f, 776.0f, 374.0f);
+    Gdiplus::Pen divider(Gdiplus::Color(255, 57, 45, 65), 1.0f);
+    graphics.DrawLine(&divider, contentX, 426.0f, contentX + contentWidth, 426.0f);
     const bool autoEnabled = model_.autoInjectEnabled();
     const bool autoHover = pointerIn(AutoInject.x, AutoInject.y, AutoInject.width, AutoInject.height);
-    drawRoundedRect(graphics, AutoInject.x, AutoInject.y, AutoInject.width, AutoInject.height, 8,
-        autoHover ? Gdiplus::Color(255, 43, 32, 54) : Gdiplus::Color(255, 29, 23, 37),
-        selectionFocus_ == SelectionFocus::AutoInject ? Gdiplus::Color(255, 199, 155, 244)
-                                                     : Gdiplus::Color(255, 61, 47, 72));
-    drawText(graphics, ls(Ls::AutoInjectLabel), 451, 387, 230, 20, 12,
-        Gdiplus::Color(255, 231, 220, 241), true);
+    drawRoundedRect(graphics, AutoInject.x, AutoInject.y, AutoInject.width, AutoInject.height, 10,
+        autoHover ? Gdiplus::Color(255, 39, 31, 47) : Gdiplus::Color(255, 29, 24, 35),
+        selectionFocus_ == SelectionFocus::AutoInject ? Gdiplus::Color(255, 190, 155, 220)
+                                                     : Gdiplus::Color(255, 62, 50, 70));
+    drawText(graphics, ls(Ls::AutoInjectLabel), 536, 444, 285, 22, 12,
+        Gdiplus::Color(255, 232, 224, 238), true);
     const std::wstring status = model_.status();
     const std::wstring autoDetail = !status.empty() && status != ls(Ls::AutoInjectWaiting)
-        ? ellipsize(graphics, status, 10, 235) : std::wstring(ls(Ls::LauncherAutoNewOnly));
-    drawText(graphics, autoDetail, 451, 407, 235, 16, 10, Gdiplus::Color(255, 155, 140, 170));
-    drawRoundedRect(graphics, 721, 394, 44, 24, 12,
-        autoEnabled ? Gdiplus::Color(255, 147, 93, 199) : Gdiplus::Color(255, 70, 59, 80));
-    Gdiplus::SolidBrush knob(Gdiplus::Color(255, 246, 239, 252));
-    graphics.FillEllipse(&knob, autoEnabled ? 743.0f : 724.0f, 397.0f, 18.0f, 18.0f);
+        ? ellipsize(graphics, status, 10, 278) : std::wstring(ls(Ls::LauncherAutoNewOnly));
+    drawText(graphics, autoDetail, 536, 466, 278, 17, 10, Gdiplus::Color(255, 151, 137, 162));
+    drawRoundedRect(graphics, 850, 453, 48, 24, 12,
+        autoEnabled ? Gdiplus::Color(255, 130, 92, 155) : Gdiplus::Color(255, 64, 55, 72));
+    Gdiplus::SolidBrush knob(Gdiplus::Color(255, 235, 229, 239));
+    graphics.FillEllipse(&knob, autoEnabled ? 877.0f : 853.0f, 456.0f, 18.0f, 18.0f);
     drawText(graphics, ls(autoEnabled ? Ls::LauncherOn : Ls::LauncherOff),
-        autoEnabled ? 723.0f : 744.0f, 395, 19, 22, 8,
-        Gdiplus::Color(255, 239, 225, 249), true, Gdiplus::StringAlignmentCenter);
+        autoEnabled ? 851.0f : 873.0f, 454, 24, 22, 8,
+        Gdiplus::Color(255, 233, 223, 238), true, Gdiplus::StringAlignmentCenter);
 
-    // Preserve the full auto-injection explanation/error even when the short
-    // status line is ellipsized. The tooltip never covers the toggle itself.
-    if (autoHover) {
-        const std::wstring detail = !status.empty() && status != ls(Ls::AutoInjectWaiting)
-            ? status : std::wstring(ls(Ls::AutoInjectHint));
-        drawRoundedRect(graphics, 493, 278, 270, 96, 8,
-            Gdiplus::Color(247, 27, 21, 36), Gdiplus::Color(255, 103, 78, 122));
-        drawText(graphics, detail, 505, 288, 246, 76, 10,
-            Gdiplus::Color(255, 221, 208, 233), false,
+    // Only surface a tooltip for a real status/error; normal hover remains
+    // uncluttered. Long errors remain readable without hiding the toggle.
+    if (autoHover && !status.empty() && status != ls(Ls::AutoInjectWaiting)) {
+        drawRoundedRect(graphics, 580, 315, 316, 100, 9,
+            Gdiplus::Color(250, 31, 25, 39), Gdiplus::Color(255, 103, 81, 119));
+        drawText(graphics, status, 592, 325, 292, 80, 10,
+            Gdiplus::Color(255, 220, 208, 229), false,
             Gdiplus::StringAlignmentNear, true);
     }
 }

@@ -90,8 +90,8 @@ These controls are implemented and covered by headless tests, but have not yet b
 
 **GUI loader**
 
-- Remade GDI+ start page with the supplied Inevitable wordmark and lunar artwork, process selection, refresh, and a visible auto-inject switch. The process list supports paging, the mouse wheel, Tab, arrow keys and F5; injection progress and completion pages remain available.
-- Removed the login page and cache prompt: it starts straight to process selection and injection, generating a token locally. Auto-inject is on by default unless the saved preference says otherwise, and watches for a game started after it is armed. For a 26.2 manual test, turn it off, enter a world, then select the already-running game.
+- Redesigned the GDI+ start page as a 16:9 dark lunar layout with the supplied Inevitable wordmark, a glass-style process panel, refresh, pagination, and a visible auto-inject switch. The process list supports the mouse wheel, Tab, arrow keys and F5; injection progress and completion pages remain available.
+- Removed the login page and cache prompt: it starts straight to process selection and injection, generating a token locally. Auto-inject is **off by default for new installations**; a saved on/off preference is restored. When enabled, it watches for a game started after it is armed. For a 26.2 manual test, leave it off, enter a world, then select the already-running game.
 - **Matching DLL support**: an adjacent DLL is accepted only if it matches the embedded resource; otherwise the embedded DLL is extracted without overwriting existing recovery files
 - Window title "InevitableClient V1", icon consistent with the product
 - All dropped files are kept inside the hidden `.inevitable` directory next to the exe (extracted DLL/JAR, logs, config, service data, texture cache)

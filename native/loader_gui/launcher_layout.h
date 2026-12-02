@@ -2,13 +2,17 @@
 
 #include <cstddef>
 
-// Shared, DPI-independent drawing and hit-test geometry for the actual first
-// page (the controller logs in locally and goes straight to process selection).
-// Keeping it free of Win32/GDI+ also lets the interaction rules run in tests.
+// Geometry for the actual first page, shared by drawing and hit testing. It is
+// DPI independent and stays portable so its interaction rules can run in CI.
 namespace LauncherLayout {
-constexpr float Width = 824.0f;
-constexpr float Height = 484.0f;
+constexpr float Width = 960.0f;
+constexpr float Height = 540.0f;
+constexpr float LegacyWidth = 824.0f;
+constexpr float LegacyHeight = 484.0f;
 constexpr std::size_t RowsPerPage = 3;
+
+constexpr float pageWidth(bool selection) { return selection ? Width : LegacyWidth; }
+constexpr float pageHeight(bool selection) { return selection ? Height : LegacyHeight; }
 
 struct Rect {
     float x, y, width, height;
@@ -17,13 +21,17 @@ struct Rect {
     }
 };
 
-constexpr Rect Card{415, 24, 385, 436};
-constexpr Rect Refresh{710, 150, 66, 26};
-constexpr Rect Previous{706, 347, 32, 24};
-constexpr Rect Next{745, 347, 32, 24};
-constexpr Rect AutoInject{439, 382, 337, 49};
+constexpr Rect Card{496, 24, 440, 492};
+constexpr Rect Refresh{840, 159, 70, 28};
+constexpr Rect Previous{836, 389, 32, 26};
+constexpr Rect Next{878, 389, 32, 26};
+constexpr Rect AutoInject{522, 439, 388, 52};
 constexpr Rect processRow(std::size_t row) {
-    return {439, 183.0f + static_cast<float>(row) * 56.0f, 337, 48};
+    return {522, 196.0f + static_cast<float>(row) * 64.0f, 388, 56};
+}
+constexpr Rect processButton(std::size_t row) {
+    const Rect box = processRow(row);
+    return {box.x + box.width - 78, box.y + 13, 66, 30};
 }
 
 constexpr std::size_t pageCount(std::size_t processCount) {
