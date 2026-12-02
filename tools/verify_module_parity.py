@@ -136,7 +136,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/mapping/mappings/MMobSpawnerBaseLogic.java': 'c16a81086d68bb00db5f9103a34bb170e38154ab81a7120e95a7b6ad9cb41650',
     'gg/vape/wrapper/impl/MobSpawnerBaseLogic.java': 'd65d9da0eded4cfb738c5572dfe72562c81cf8009d4217cca4c5b5a5246b6e1f',
     'gg/vape/wrapper/impl/World.java': '971b8b61939fd6809d032f24ef33cd1a0f9f236a7293487e00b34b399cb113b6',
-    'gg/vape/module/render/BaseFinder.java': '88eeacc56b3da2f03d97fbc48a0b025e9afcf45b2411f14a9b819cdb67c32453',
+    'gg/vape/module/render/BaseFinder.java': 'b95a3152b0f924c9fbfa72a2bd1d42ab7dbc355de6280ee690914c3364a6be2d',
     'gg/vape/module/render/basefinder/BaseEvidenceScorer.java': 'bf53fc049ce053f137acee7fa0136cdf47cef2b640e679afa2a801d0546b02f5',
     'gg/vape/wrapper/impl/LoadedBlockEntitySnapshot.java': 'f0652df614d63ff4235fcb35b88fa49ec2cd27fbf0b77de1538c5820987385e3',
     'gg/vape/api/PublicProfilePartialJsonPayloadBuilder.java': 'a3857df41f87f6e2e82bc87563a44375fb897b65c8d6b42455d9ddcc8438a2ea',

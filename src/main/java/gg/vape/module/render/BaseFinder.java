@@ -151,11 +151,19 @@ public class BaseFinder extends Mod {
         return null;
     }
 
+    /** 26.2 uses the CHEST block-entity type for all eight copper chest variants. */
+    private static boolean chestKey(String key) {
+        return key.equals("chest") || key.equals("copper_chest") || key.equals("exposed_copper_chest")
+                || key.equals("weathered_copper_chest") || key.equals("oxidized_copper_chest")
+                || key.equals("waxed_copper_chest") || key.equals("waxed_exposed_copper_chest")
+                || key.equals("waxed_weathered_copper_chest") || key.equals("waxed_oxidized_copper_chest");
+    }
+
     /** Exact vanilla block description keys, never the localized display name. */
     static Kind classifyName(String name) {
         String key = vanillaKey(name);
         if (key == null) return null;
-        if (key.equals("chest") || key.equals("trapped_chest") || key.equals("barrel")
+        if (chestKey(key) || key.equals("trapped_chest") || key.equals("barrel")
                 || key.equals("shulker_box") || key.endsWith("_shulker_box")) return Kind.STORAGE;
         if (key.equals("spawner")) return Kind.SPAWNER;
         if (key.equals("hopper") || key.equals("furnace") || key.equals("blast_furnace")
@@ -183,7 +191,7 @@ public class BaseFinder extends Mod {
     private static boolean compatibleHandle(Object handle, String key) {
         if (isType(MappedClasses.MOB_SPAWNER_TILE_ENTITY, handle)) return key.equals("spawner");
         if (isType(MappedClasses.Dh, handle)) return key.equals("shulker_box") || key.endsWith("_shulker_box");
-        if (isType(MappedClasses.DZ, handle)) return key.equals("chest") || key.equals("trapped_chest");
+        if (isType(MappedClasses.DZ, handle)) return chestKey(key) || key.equals("trapped_chest");
         if (isType(MappedClasses.u0, handle)) return key.equals("ender_chest");
         if (isType(MappedClasses.Dx, handle)) return key.equals("hopper");
         if (isType(MappedClasses.li, handle)) return key.equals("furnace") || key.equals("blast_furnace") || key.equals("smoker");
@@ -276,7 +284,7 @@ public class BaseFinder extends Mod {
     /** Compare only the known vanilla type with an exact vanilla block key. */
     private static boolean packetTypeMatches(PacketEvidenceCapture.Type type, String key) {
         switch (type) {
-            case CHEST: return key.equals("chest");
+            case CHEST: return chestKey(key);
             case TRAPPED_CHEST: return key.equals("trapped_chest");
             case BARREL: return key.equals("barrel");
             case SHULKER_BOX: return key.equals("shulker_box") || key.endsWith("_shulker_box");

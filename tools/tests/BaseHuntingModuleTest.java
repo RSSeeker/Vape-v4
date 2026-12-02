@@ -574,6 +574,36 @@ public final class BaseHuntingModuleTest {
         check(gg.vape.module.render.packet.PacketEvidenceCapture.snapshot(Minecraft.world).isEmpty(),
                 "a late tick cannot reactivate capture after disable");
     }
+    private static void testCopperChestVariants(EventRender3D event) throws Exception {
+        String[] names={"copper_chest", "exposed_copper_chest", "weathered_copper_chest", "oxidized_copper_chest",
+                "waxed_copper_chest", "waxed_exposed_copper_chest", "waxed_weathered_copper_chest", "waxed_oxidized_copper_chest"};
+        Minecraft.world=new WorldClient(); Minecraft.player=new EntityPlayerSP(); Minecraft.player.y=64;
+        WorldClient world=Minecraft.world;
+        net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData packet =
+                new net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData();
+        for (int x=0;x<names.length;++x) {
+            Block.registry.put(names[x],new Object());
+            world.put(x,64,0,names[x]);
+            world.tiles.add(new TileObjects.Chest(x,64,0));
+            packet.add(x,64,0,net.minecraft.world.level.block.entity.BlockEntityTypes.CHEST);
+        }
+        world.put(8,64,0,"deepslate");
+        packet.add(8,64,0,net.minecraft.world.level.block.entity.BlockEntityTypes.CHEST);
+        BaseFinder finder=new BaseFinder(); finder.onEnable(); finder.onTick(new gg.vape.event.impl.EventPreTick());
+        flag(finder,"showCoordinates",false); flag(finder,"showDistance",false);
+        flag(finder,"showMismatches",true); flag(finder,"diagnostics",true);
+        gg.vape.module.render.packet.PacketEvidenceCapture.onChunk(world,0,0,packet);
+        resetState(); RenderUtil.reset(); gg.vape.Vape.logs.clear(); finder.onRender3D(event);
+        String log=gg.vape.Vape.logs.get(0);
+        check(log.contains("indicators=8") && log.contains("typeMismatches=0"),
+                "all eight copper chest block states count as compatible loaded chest evidence");
+        check(log.contains("packetWithinRange=9") && log.contains("packetMismatches=1"),
+                "matching copper chest packet types are not false packet mismatches");
+        check(RenderUtil.labels.size()==2 && RenderUtil.labels.get(0).startsWith("Potential 16")
+                && RenderUtil.labels.get(1).equals("Unverified packet storage mismatch"),
+                "the real deepslate mismatch remains separate from the copper chest cluster");
+        finder.onDisable();
+    }
     private static void testPacketHintPriorities(EventRender3D event) throws Exception {
         Minecraft.world=new WorldClient(); Minecraft.player=new EntityPlayerSP(); Minecraft.player.y=64;
         WorldClient world=Minecraft.world;
@@ -611,7 +641,7 @@ public final class BaseHuntingModuleTest {
         testClusters(); testEvidenceScoring(); testLoadedSnapshots();
         EventRender3D event=new EventRender3D();
         testStorage(event); testSpawners(event); testBaseFinder(event); testMismatchDiagnostics(event);
-        testStateClassification(event); testPacketHints(event); testPacketHintPriorities(event);
+        testStateClassification(event); testPacketHints(event); testCopperChestVariants(event); testPacketHintPriorities(event);
         System.out.println("Base hunting modules: " + checks + " headless integration assertions passed");
     }
 }
