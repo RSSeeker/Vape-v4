@@ -14,6 +14,37 @@ constexpr std::size_t RowsPerPage = 3;
 constexpr float pageWidth(bool selection) { return selection ? Width : LegacyWidth; }
 constexpr float pageHeight(bool selection) { return selection ? Height : LegacyHeight; }
 
+// Use one scale for both axes. Legacy pages keep their original aspect ratio
+// inside the new 16:9 window; the same mapping is inverted for mouse input.
+struct Viewport {
+    float scale, offsetX, offsetY;
+    constexpr float logicalX(float x) const { return (x - offsetX) / scale; }
+    constexpr float logicalY(float y) const { return (y - offsetY) / scale; }
+};
+constexpr Viewport viewport(float clientWidth, float clientHeight, bool selection) {
+    const float width = clientWidth > 0 ? clientWidth : 1.0f;
+    const float height = clientHeight > 0 ? clientHeight : 1.0f;
+    const float sx = width / pageWidth(selection);
+    const float sy = height / pageHeight(selection);
+    const float scale = sx < sy ? sx : sy;
+    return {scale, (width - pageWidth(selection) * scale) / 2.0f,
+        (height - pageHeight(selection) * scale) / 2.0f};
+}
+
+struct ClientSize { int width, height; };
+// Prefer 1280x720 logical pixels at 96 DPI, but shrink to fit the primary
+// monitor's available client area. Multiples of 16x9 preserve the exact ratio.
+// A non-positive limit means the work area could not be queried.
+constexpr ClientSize initialClientSize(unsigned dpi, int maxWidth, int maxHeight) {
+    const int wanted = static_cast<int>((80ull * (dpi ? dpi : 96) + 48) / 96);
+    const int widthLimit = maxWidth > 0 ? maxWidth / 16 : wanted;
+    const int heightLimit = maxHeight > 0 ? maxHeight / 9 : wanted;
+    const int fitWidth = wanted < widthLimit ? wanted : widthLimit;
+    const int fitBoth = fitWidth < heightLimit ? fitWidth : heightLimit;
+    const int units = fitBoth > 0 ? fitBoth : 1;
+    return {units * 16, units * 9};
+}
+
 struct Rect {
     float x, y, width, height;
     constexpr bool contains(float px, float py) const {

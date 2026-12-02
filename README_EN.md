@@ -90,7 +90,7 @@ These controls are implemented and covered by headless tests, but have not yet b
 
 **GUI loader**
 
-- Redesigned the GDI+ start page as a 16:9 dark lunar layout with the supplied Inevitable wordmark, a glass-style process panel, refresh, pagination, and a visible auto-inject switch. The process list supports the mouse wheel, Tab, arrow keys and F5; injection progress and completion pages remain available.
+- Redesigned the GDI+ start page as a 16:9 dark lunar layout with an elegant serif Inevitable wordmark, a glass-style process panel, refresh, pagination, and a visible auto-inject switch. The artwork supports 1920×1080 rendering; the preferred window size is 1280×720 at 100% DPI, with automatic scaling to fit smaller displays. The process list supports the mouse wheel, Tab, arrow keys and F5; injection progress and completion pages remain available. [Artwork credits](docs/launcher-artwork.md).
 - Removed the login page and cache prompt: it starts straight to process selection and injection, generating a token locally. Auto-inject is **off by default for new installations**; a saved on/off preference is restored. When enabled, it watches for a game started after it is armed. For a 26.2 manual test, leave it off, enter a world, then select the already-running game.
 - **Matching DLL support**: an adjacent DLL is accepted only if it matches the embedded resource; otherwise the embedded DLL is extracted without overwriting existing recovery files
 - Window title "InevitableClient V1", icon consistent with the product

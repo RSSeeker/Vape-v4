@@ -1,6 +1,7 @@
 // Render the *production* GDI+ selection page against an inert controller.
 // No processes, networking, or injection are performed by this fixture.
 #include "controller_ui.h"
+#include "launcher_layout.h"
 #include "loader_strings.h"
 
 #include <cstdio>
@@ -15,7 +16,7 @@ bool fixtureAutoArmed = false;
 int fixtureRefreshes = 0, fixtureInjectionCalls = 0;
 std::uint32_t fixtureLastPid = 0;
 
-bool pngLooksValid(const char* path) {
+bool pngLooksValid(const char* path, unsigned width = 960, unsigned height = 540) {
     std::ifstream input(path, std::ios::binary | std::ios::ate);
     if (!input || input.tellg() < 8192) return false;
     input.seekg(0);
@@ -29,7 +30,7 @@ bool pngLooksValid(const char* path) {
         return (static_cast<unsigned>(actual[offset]) << 24) | (static_cast<unsigned>(actual[offset + 1]) << 16)
             | (static_cast<unsigned>(actual[offset + 2]) << 8) | static_cast<unsigned>(actual[offset + 3]);
     };
-    return number(16) == 960 && number(20) == 540;
+    return number(16) == width && number(20) == height;
 }
 
 bool toggleRendersBothStates() {
@@ -88,6 +89,8 @@ int main() {
         {3456, L"Minecraft - second page", false}
     };
     ok = ui.renderSelectionPreview(L"launcher-start-processes.png") && pngLooksValid("launcher-start-processes.png") && ok;
+    ok = ui.renderSelectionPreview(L"launcher-start-processes-2x.png", 2)
+        && pngLooksValid("launcher-start-processes-2x.png", 1920, 1080) && ok;
     fixtureAutoEnabled = fixtureAutoArmed = true;
     ok = ui.renderSelectionPreview(L"launcher-start-auto-on.png") && pngLooksValid("launcher-start-auto-on.png") && ok;
     ok = toggleRendersBothStates() && ok;
@@ -131,16 +134,24 @@ int main() {
         expect(fixtureRefreshes == 2, "refresh remains clickable after DPI scaling");
         click(1062, 425); // Third action at 125% scale.
         expect(fixtureInjectionCalls == 4 && fixtureLastPid == 9012, "row remains clickable after DPI scaling");
+        expect(SetWindowPos(window, nullptr, 0, 0, 1200, 700,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) != 0, "resize to a letterboxed client");
+        click(1094, 227); // Refresh with 12.5px of vertical letterboxing.
+        expect(fixtureRefreshes == 3, "refresh remains clickable with letterboxing");
+        click(1062, 437);
+        expect(fixtureInjectionCalls == 5 && fixtureLastPid == 9012, "row remains clickable with letterboxing");
         ui.dispatchTestMessage(WM_KEYDOWN, VK_UP, 0);
         ui.dispatchTestMessage(WM_KEYDOWN, VK_RETURN, 0);
-        expect(fixtureInjectionCalls == 4, "keyboard does not inject a loaded row");
+        expect(fixtureInjectionCalls == 5, "keyboard does not inject a loaded row");
         ui.dispatchTestMessage(WM_KEYDOWN, VK_UP, 0);
         ui.dispatchTestMessage(WM_KEYDOWN, VK_RETURN, 0);
-        expect(fixtureInjectionCalls == 5 && fixtureLastPid == 1234, "keyboard selects and injects a new row");
+        expect(fixtureInjectionCalls == 6 && fixtureLastPid == 1234, "keyboard selects and injects a new row");
         ui.dispatchTestMessage(WM_KEYDOWN, VK_F5, 0);
-        expect(fixtureRefreshes == 3, "F5 refreshes the process list");
+        expect(fixtureRefreshes == 4, "F5 refreshes the process list");
         fixturePage = ControllerPage::LoadingComplete;
-        click(600, 510); // Legacy close button, mapped onto the 16:9 window.
+        const auto legacy = LauncherLayout::viewport(1200, 700, false);
+        click(static_cast<int>(legacy.offsetX + 412 * legacy.scale),
+            static_cast<int>(legacy.offsetY + 366 * legacy.scale)); // Center of legacy close button.
         expect(!IsWindow(window), "legacy completion button keeps its hit target after resizing");
         if (IsWindow(window)) DestroyWindow(window);
         ui.attachTestWindow(nullptr);

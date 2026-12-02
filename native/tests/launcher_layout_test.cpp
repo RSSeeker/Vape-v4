@@ -65,18 +65,33 @@ int main() {
     action(910, 465, 3, 0, Action::None, 0, "toggle right edge excluded");
     action(-1, -1, 3, 0, Action::None, 0, "outside canvas");
 
+    const ClientSize standard = initialClientSize(96, 0, 0);
+    const ClientSize highDpi = initialClientSize(144, 0, 0);
+    const ClientSize constrained = initialClientSize(120, 1330, 704);
+    check(standard.width == 1280 && standard.height == 720, "larger preferred 16:9 window");
+    check(highDpi.width == 1920 && highDpi.height == 1080, "high-DPI window remains sharp");
+    check(constrained.width <= 1330 && constrained.height <= 704 && constrained.width * 9 == constrained.height * 16,
+        "initial window fits a smaller work area without changing aspect ratio");
+
     // Drawing and mouse coordinates use the same transform, including on DPI
-    // changes; legacy completion/error pages retain their old hit geometry.
+    // changes and letterboxing; legacy pages keep their original proportions.
     for (float scale : {1.0f, 1.25f, 1.5f, 2.0f}) {
-        const float screenX = 550.0f * scale;
-        const float screenY = 210.0f * scale;
-        action(screenX / scale, screenY / scale, 1, 0, Action::Inject, 0, "DPI-scaled process click");
-        const float legacyScaleX = Width * scale / pageWidth(false);
-        const float legacyScaleY = Height * scale / pageHeight(false);
-        check(std::fabs((356.0f * legacyScaleX) / legacyScaleX - 356.0f) < 0.01f
-                && std::fabs((348.0f * legacyScaleY) / legacyScaleY - 348.0f) < 0.01f,
+        const auto selection = viewport(Width * scale, Height * scale, true);
+        action(selection.logicalX(selection.offsetX + 550.0f * selection.scale),
+            selection.logicalY(selection.offsetY + 210.0f * selection.scale),
+            1, 0, Action::Inject, 0, "DPI-scaled process click");
+        const auto legacy = viewport(Width * scale, Height * scale, false);
+        check(legacy.offsetX > 0 && std::fabs(legacy.offsetY) < 0.01f,
+            "legacy canvas is centered and letterboxed instead of stretched");
+        check(std::fabs(legacy.logicalX(legacy.offsetX + 356.0f * legacy.scale) - 356.0f) < 0.01f
+                && std::fabs(legacy.logicalY(legacy.offsetY + 348.0f * legacy.scale) - 348.0f) < 0.01f,
             "legacy page coordinates remain reachable on the new canvas");
     }
+    const auto taller = viewport(1200, 700, true);
+    check(std::fabs(taller.scale - 1.25f) < 0.001f && std::fabs(taller.offsetY - 12.5f) < 0.01f,
+        "non-16:9 client is centered without distorting the page");
+    action(taller.logicalX(1094), taller.logicalY(227), 1, 0, Action::Refresh, 0,
+        "letterboxed controls use the inverse viewport transform");
 
     std::wistringstream absent(L"");
     std::wistringstream malformed(L"not a setting");

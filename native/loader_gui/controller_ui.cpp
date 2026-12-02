@@ -115,13 +115,25 @@ int ControllerUi::run(int showCommand) {
     RegisterClassExW(&klass);
 
     const UINT dpi = GetDpiForSystem();
-    const int clientWidth = MulDiv(static_cast<int>(CanvasWidth), dpi, 96);
-    const int clientHeight = MulDiv(static_cast<int>(CanvasHeight), dpi, 96);
-    RECT bounds{0, 0, clientWidth, clientHeight};
-    AdjustWindowRectExForDpi(&bounds, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU |
-        WS_MINIMIZEBOX, FALSE, 0, dpi);
+    constexpr DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    RECT chrome{0, 0, 0, 0};
+    AdjustWindowRectExForDpi(&chrome, style, FALSE, 0, dpi);
+    int maxClientWidth = 0, maxClientHeight = 0;
+    RECT workArea{};
+    if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &workArea, 0)) {
+        // Reserve a small margin as well as the frame and title bar, so the
+        // larger preferred window remains usable on smaller/high-DPI screens.
+        const int margin = MulDiv(24, dpi, 96);
+        maxClientWidth = std::max(16, static_cast<int>(workArea.right - workArea.left) -
+            static_cast<int>(chrome.right - chrome.left) - margin);
+        maxClientHeight = std::max(9, static_cast<int>(workArea.bottom - workArea.top) -
+            static_cast<int>(chrome.bottom - chrome.top) - margin);
+    }
+    const auto client = LauncherLayout::initialClientSize(dpi, maxClientWidth, maxClientHeight);
+    RECT bounds{0, 0, client.width, client.height};
+    AdjustWindowRectExForDpi(&bounds, style, FALSE, 0, dpi);
     window_ = CreateWindowExW(0, klass.lpszClassName, INEVITABLE_TITLE_W,
-        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
+        style,
         CW_USEDEFAULT, CW_USEDEFAULT, bounds.right - bounds.left,
         bounds.bottom - bounds.top, nullptr, nullptr, instance_, this);
     if (!window_) return 1;
@@ -167,11 +179,12 @@ bool ControllerUi::pointerIn(float x, float y, float width, float height) const 
 void ControllerUi::updateScale(ControllerPage page) {
     RECT client{};
     if (!window_ || !GetClientRect(window_, &client)) return;
-    const bool selection = page == ControllerPage::MinecraftSelection;
-    const float logicalWidth = LauncherLayout::pageWidth(selection);
-    const float logicalHeight = LauncherLayout::pageHeight(selection);
-    scaleX_ = static_cast<float>(std::max<LONG>(1, client.right - client.left)) / logicalWidth;
-    scaleY_ = static_cast<float>(std::max<LONG>(1, client.bottom - client.top)) / logicalHeight;
+    const auto viewport = LauncherLayout::viewport(
+        static_cast<float>(client.right - client.left),
+        static_cast<float>(client.bottom - client.top), page == ControllerPage::MinecraftSelection);
+    scale_ = viewport.scale;
+    offsetX_ = viewport.offsetX;
+    offsetY_ = viewport.offsetY;
 }
 
 void ControllerUi::updateFrame() {
@@ -270,8 +283,8 @@ LRESULT ControllerUi::handleMessage(UINT message, WPARAM wParam, LPARAM lParam) 
         return 0;
     case WM_MOUSEMOVE: {
         updateScale(model_.page());
-        mouseX_ = static_cast<float>(GET_X_LPARAM(lParam)) / scaleX_;
-        mouseY_ = static_cast<float>(GET_Y_LPARAM(lParam)) / scaleY_;
+        mouseX_ = (static_cast<float>(GET_X_LPARAM(lParam)) - offsetX_) / scale_;
+        mouseY_ = (static_cast<float>(GET_Y_LPARAM(lParam)) - offsetY_) / scale_;
         if (!trackingMouse_) {
             TRACKMOUSEEVENT tracking{sizeof(tracking), TME_LEAVE, window_, 0};
             TrackMouseEvent(&tracking);
@@ -301,8 +314,8 @@ LRESULT ControllerUi::handleMessage(UINT message, WPARAM wParam, LPARAM lParam) 
     case WM_LBUTTONDOWN: {
         const auto page = model_.page();
         updateScale(page);
-        const float x = static_cast<float>(GET_X_LPARAM(lParam)) / scaleX_;
-        const float y = static_cast<float>(GET_Y_LPARAM(lParam)) / scaleY_;
+        const float x = (static_cast<float>(GET_X_LPARAM(lParam)) - offsetX_) / scale_;
+        const float y = (static_cast<float>(GET_Y_LPARAM(lParam)) - offsetY_) / scale_;
         if (page == ControllerPage::Login) {
             if (hit(x, y, 278, 183, 268, 36)) focus_ = Focus::Username;
             else if (hit(x, y, 278, 231, 268, 36)) focus_ = Focus::Password;
@@ -520,7 +533,10 @@ void ControllerUi::paint() {
         const bool selection = page == ControllerPage::MinecraftSelection;
         const float logicalWidth = LauncherLayout::pageWidth(selection);
         const float logicalHeight = LauncherLayout::pageHeight(selection);
-        graphics.ScaleTransform(scaleX_, scaleY_);
+        // Clear letterbox space before drawing the aspect-correct logical page.
+        graphics.Clear(Gdiplus::Color(255, 13, 10, 22));
+        Gdiplus::Matrix transform(scale_, 0.0f, 0.0f, scale_, offsetX_, offsetY_);
+        graphics.SetTransform(&transform);
         Gdiplus::SolidBrush background(Gdiplus::Color(255, 13, 10, 22));
         graphics.FillRectangle(&background, 0.0f, 0.0f, logicalWidth, logicalHeight);
         Gdiplus::SolidBrush accent(Gdiplus::Color(255, 142, 92, 192));
@@ -853,8 +869,8 @@ void ControllerUi::drawMinecraftSelection(Gdiplus::Graphics& graphics) {
     constexpr float contentX = Card.x + 26.0f;
     constexpr float contentWidth = Card.width - 52.0f;
 
-    // Offline artwork, composed for this 16:9 page. The supplied wordmark is
-    // retained and gently relit; no external image or font request is made.
+    // Offline high-resolution artwork and a custom serif wordmark. No image
+    // or font request is made when the launcher runs.
     if (eclipseBackground_ && eclipseBackground_->GetLastStatus() == Gdiplus::Ok) {
         graphics.DrawImage(eclipseBackground_.get(), Gdiplus::RectF(0, 0, Width, Height),
             0.0f, 0.0f, static_cast<float>(eclipseBackground_->GetWidth()),
@@ -1013,20 +1029,24 @@ void ControllerUi::drawMinecraftSelection(Gdiplus::Graphics& graphics) {
 }
 
 #ifdef INEVITABLE_LAUNCHER_RENDER_TEST
-bool ControllerUi::renderSelectionPreview(const wchar_t* outputPath) {
-    if (!outputPath || !fonts_ || !eclipseBackground_ || !inevitableWordmark_ ||
+bool ControllerUi::renderSelectionPreview(const wchar_t* outputPath, int scale) {
+    if (!outputPath || (scale != 1 && scale != 2) || !fonts_ || !eclipseBackground_ || !inevitableWordmark_ ||
             eclipseBackground_->GetLastStatus() != Gdiplus::Ok ||
-            inevitableWordmark_->GetLastStatus() != Gdiplus::Ok) return false;
+            inevitableWordmark_->GetLastStatus() != Gdiplus::Ok ||
+            eclipseBackground_->GetWidth() < 1920 || eclipseBackground_->GetHeight() < 1080 ||
+            inevitableWordmark_->GetWidth() < 624 || inevitableWordmark_->GetHeight() < 256) return false;
     Gdiplus::FontFamily families[4];
     INT familyCount = 0;
     if (fonts_->GetFamilies(4, families, &familyCount) != Gdiplus::Ok || familyCount == 0) return false;
-    Gdiplus::Bitmap bitmap(static_cast<INT>(CanvasWidth), static_cast<INT>(CanvasHeight), PixelFormat32bppARGB);
+    Gdiplus::Bitmap bitmap(static_cast<INT>(CanvasWidth) * scale,
+        static_cast<INT>(CanvasHeight) * scale, PixelFormat32bppARGB);
     if (bitmap.GetLastStatus() != Gdiplus::Ok) return false;
     {
         Gdiplus::Graphics graphics(&bitmap);
         graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
         graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+        graphics.ScaleTransform(static_cast<float>(scale), static_cast<float>(scale));
         drawMinecraftSelection(graphics);
     }
     UINT count = 0, bytes = 0;

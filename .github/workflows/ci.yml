@@ -282,12 +282,13 @@ jobs:
           try {
             $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' } | Select-Object -First 1
             if ($null -eq $codec) { throw 'JPEG encoder not available' }
-            $parameters.Param[0] = [System.Drawing.Imaging.EncoderParameter]::new([System.Drawing.Imaging.Encoder]::Quality, [long]65)
+            $parameters.Param[0] = [System.Drawing.Imaging.EncoderParameter]::new([System.Drawing.Imaging.Encoder]::Quality, [long]30)
             $image.Save($stream, $codec, $parameters)
             $data = [Convert]::ToBase64String($stream.ToArray())
-            $chunkSize = 16000
+            # Check annotations truncate individual messages at 4096 chars.
+            $chunkSize = 4000
             $total = [int][Math]::Ceiling($data.Length / $chunkSize)
-            if ($total -lt 1 -or $total -gt 8) { throw "Unexpected preview size: $($data.Length) characters" }
+            if ($total -lt 1 -or $total -gt 10) { throw "Unexpected preview size: $($data.Length) characters" }
             for ($i = 0; $i -lt $total; ++$i) {
               $offset = $i * $chunkSize
               $length = [Math]::Min($chunkSize, $data.Length - $offset)

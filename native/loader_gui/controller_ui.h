@@ -22,7 +22,7 @@ public:
 
 #ifdef INEVITABLE_LAUNCHER_RENDER_TEST
     // Test-only: exercise the same GDI+ page and message handling with an inert model.
-    bool renderSelectionPreview(const wchar_t* outputPath);
+    bool renderSelectionPreview(const wchar_t* outputPath, int scale = 1);
     void attachTestWindow(HWND window) { window_ = window; }
     void dispatchTestMessage(UINT message, WPARAM wParam, LPARAM lParam) { handleMessage(message, wParam, lParam); }
 #endif
@@ -84,8 +84,9 @@ private:
     std::unique_ptr<Gdiplus::Image> roundedRect_;
     std::vector<IStream*> imageStreams_;
     Focus focus_{Focus::None};
-    float scaleX_{1.0f};
-    float scaleY_{1.0f};
+    float scale_{1.0f};
+    float offsetX_{};
+    float offsetY_{};
     float mouseX_{-1.0f};
     float mouseY_{-1.0f};
     bool trackingMouse_{};
