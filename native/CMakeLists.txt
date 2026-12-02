@@ -167,6 +167,34 @@ if(BUILD_TESTING)
     target_compile_options(Vape421LoaderLanguageTest PRIVATE /W4 /utf-8)
     add_test(NAME Vape421LoaderLanguage COMMAND Vape421LoaderLanguageTest)
 
+    # Portable geometry and hit testing are shared by the actual start page.
+    add_executable(InevitableLauncherLayoutTest tests/launcher_layout_test.cpp)
+    target_include_directories(InevitableLauncherLayoutTest PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/loader_gui")
+    target_compile_features(InevitableLauncherLayoutTest PRIVATE cxx_std_17)
+    target_compile_options(InevitableLauncherLayoutTest PRIVATE /W4 /utf-8)
+    add_test(NAME InevitableLauncherLayout COMMAND InevitableLauncherLayoutTest)
+
+    # Draw the real first-page GDI+ code into PNGs with an inert model; this
+    # checks embedded images/fonts without starting or injecting a game.
+    add_executable(InevitableLauncherRenderTest
+            tests/launcher_render_test.cpp
+            loader_gui/controller_ui.cpp
+            loader_gui/loader_strings.cpp
+            loader_gui/loader_language.cpp
+            loader_gui/assets.rc)
+    target_include_directories(InevitableLauncherRenderTest PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/loader_gui"
+            "${CMAKE_CURRENT_SOURCE_DIR}"
+            "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_compile_features(InevitableLauncherRenderTest PRIVATE cxx_std_17)
+    target_compile_definitions(InevitableLauncherRenderTest PRIVATE
+            INEVITABLE_LAUNCHER_RENDER_TEST WIN32_LEAN_AND_MEAN
+            UNICODE _UNICODE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(InevitableLauncherRenderTest PRIVATE /W4 /permissive- /utf-8)
+    target_link_libraries(InevitableLauncherRenderTest PRIVATE gdiplus shlwapi shell32)
+    add_test(NAME InevitableLauncherRender COMMAND InevitableLauncherRenderTest)
+
     add_executable(InevitableClientClientDataPathTest tests/client_data_path_test.c)
     target_include_directories(InevitableClientClientDataPathTest PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_compile_definitions(InevitableClientClientDataPathTest PRIVATE WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)

@@ -20,8 +20,14 @@ public:
 
     int run(int showCommand);
 
+#ifdef INEVITABLE_LAUNCHER_RENDER_TEST
+    // Test-only: exercise the same GDI+ start page on an offscreen bitmap.
+    bool renderSelectionPreview(const wchar_t* outputPath);
+#endif
+
 private:
     enum class Focus { None, Username, Password };
+    enum class SelectionFocus { None, Refresh, Process, AutoInject };
 
     static LRESULT CALLBACK windowProc(HWND window, UINT message,
         WPARAM wParam, LPARAM lParam);
@@ -56,20 +62,18 @@ private:
     std::unique_ptr<Gdiplus::Image> loadImage(int resourceId);
     void updateFrame();
     void drawTransitionMasks(Gdiplus::Graphics& graphics);
-    // Settings flyout: slides in when the pointer reaches the left edge and
-    // closes automatically once it moves away. Only shown on the process
-    // selection page, which is where the auto-inject toggle belongs.
-    void drawSettingsPanel(Gdiplus::Graphics& graphics);
-    float settingsPanelOffset() const;
-    static float settingsPanelWidthStatic();
+    void selectionKey(WPARAM key);
     bool pointerIn(float x, float y, float width, float height) const;
 
     HINSTANCE instance_{};
     HWND window_{};
     ControllerModel& model_;
     ULONG_PTR gdiplusToken_{};
-    Gdiplus::PrivateFontCollection fonts_;
+    // Construct only after GDI+ startup and destroy before GDI+ shutdown.
+    std::unique_ptr<Gdiplus::PrivateFontCollection> fonts_;
     std::unique_ptr<Gdiplus::Image> logo_;
+    std::unique_ptr<Gdiplus::Image> eclipseBackground_;
+    std::unique_ptr<Gdiplus::Image> inevitableWordmark_;
     std::unique_ptr<Gdiplus::Image> maskTop_;
     std::unique_ptr<Gdiplus::Image> maskBottom_;
     std::unique_ptr<Gdiplus::Image> maskLeft_;
@@ -91,8 +95,7 @@ private:
     float logoPosition_{};
     float loadingProgress_{0.05f};
     int previousLoadingStage_{};
-    bool settingsOpen_{};
-    float settingsProgress_{};
-    float settingsHintProgress_{};
-    bool settingsToggleHovered_{};
+    SelectionFocus selectionFocus_{SelectionFocus::None};
+    std::size_t selectionPage_{};
+    std::uint32_t selectedProcessId_{};
 };

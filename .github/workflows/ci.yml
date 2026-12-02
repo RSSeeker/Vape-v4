@@ -260,6 +260,14 @@ jobs:
         shell: pwsh
         run: ctest --test-dir build/native -C Release --output-on-failure
 
+      - name: Upload rendered launcher start-page previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-start-page-previews
+          path: build/native/launcher-start-*.png
+          if-no-files-found: error
+          retention-days: 14
+
       # Rebuild the exact upstream tag's source using the same build script,
       # dependencies and toolchain as the English payload, so class-byte
       # comparisons are not distorted by a different compiler or build flags.

@@ -113,6 +113,23 @@ enum class Ls {
     ReflectionLoaderStartFailed,
     ReflectionLoaderFailed,
 
+    // Remade process-selection starting screen.
+    LauncherEyebrow,
+    LauncherHeroTitle,
+    LauncherHeroDetail,
+    LauncherHeading,
+    LauncherIntro,
+    LauncherWorldHint,
+    LauncherRunningGames,
+    LauncherRefresh,
+    LauncherNoGames,
+    LauncherNoGamesDetail,
+    LauncherAutoNewOnly,
+    LauncherInject,
+    LauncherLoaded,
+    LauncherOn,
+    LauncherOff,
+
     Count
 };
 

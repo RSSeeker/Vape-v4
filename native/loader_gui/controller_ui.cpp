@@ -2,6 +2,7 @@
 #include "resource_ids.h"
 #include "loader_strings.h"
 #include "brand_version.h"
+#include "launcher_layout.h"
 
 // GDI+ headers reference IStream/PROPID from objidl.h, which WIN32_LEAN_AND_MEAN
 // strips from windows.h; include the COM headers explicitly before gdiplus.
@@ -16,8 +17,8 @@
 #include <cstring>
 
 namespace {
-constexpr float CanvasWidth = 824.0f;
-constexpr float CanvasHeight = 484.0f;
+constexpr float CanvasWidth = LauncherLayout::Width;
+constexpr float CanvasHeight = LauncherLayout::Height;
 constexpr UINT WM_CONTROLLER_STATE = WM_APP + 41;
 
 struct ResourceView {
@@ -46,16 +47,20 @@ void addRoundedPath(Gdiplus::GraphicsPath& path, float x, float y,
 ControllerUi::ControllerUi(HINSTANCE instance, ControllerModel& model)
     : instance_(instance), model_(model) {
     Gdiplus::GdiplusStartupInput input;
-    Gdiplus::GdiplusStartup(&gdiplusToken_, &input, nullptr);
-    const ResourceView regular = resourceView(instance_, IDR_ASSET_PROXIMA_REGULAR);
-    const ResourceView semibold = resourceView(instance_, IDR_ASSET_PROXIMA_SEMIBOLD);
-    if (regular.data != nullptr && regular.size != 0) {
-        fonts_.AddMemoryFont(regular.data, static_cast<INT>(regular.size));
-    }
-    if (semibold.data != nullptr && semibold.size != 0) {
-        fonts_.AddMemoryFont(semibold.data, static_cast<INT>(semibold.size));
+    if (Gdiplus::GdiplusStartup(&gdiplusToken_, &input, nullptr) == Gdiplus::Ok) {
+        fonts_ = std::make_unique<Gdiplus::PrivateFontCollection>();
+        const ResourceView regular = resourceView(instance_, IDR_ASSET_PROXIMA_REGULAR);
+        const ResourceView semibold = resourceView(instance_, IDR_ASSET_PROXIMA_SEMIBOLD);
+        if (regular.data != nullptr && regular.size != 0) {
+            fonts_->AddMemoryFont(regular.data, static_cast<INT>(regular.size));
+        }
+        if (semibold.data != nullptr && semibold.size != 0) {
+            fonts_->AddMemoryFont(semibold.data, static_cast<INT>(semibold.size));
+        }
     }
     logo_ = loadImage(IDR_ASSET_LOGO);
+    eclipseBackground_ = loadImage(IDR_ASSET_ECLIPSE_BACKGROUND);
+    inevitableWordmark_ = loadImage(IDR_ASSET_INEVITABLE_WORDMARK);
     maskTop_ = loadImage(IDR_ASSET_MASK_TOP);
     maskBottom_ = loadImage(IDR_ASSET_MASK_BOTTOM);
     maskLeft_ = loadImage(IDR_ASSET_MASK_LEFT);
@@ -65,6 +70,8 @@ ControllerUi::ControllerUi(HINSTANCE instance, ControllerModel& model)
 
 ControllerUi::~ControllerUi() {
     logo_.reset();
+    eclipseBackground_.reset();
+    inevitableWordmark_.reset();
     maskTop_.reset();
     maskBottom_.reset();
     maskLeft_.reset();
@@ -72,6 +79,7 @@ ControllerUi::~ControllerUi() {
     roundedRect_.reset();
     for (IStream* stream : imageStreams_) stream->Release();
     imageStreams_.clear();
+    fonts_.reset();
     if (gdiplusToken_) Gdiplus::GdiplusShutdown(gdiplusToken_);
 }
 
@@ -205,110 +213,12 @@ void ControllerUi::updateFrame() {
         }
     }
 
-    // Settings flyout: opens when the pointer reaches the left edge and closes
-    // as soon as it moves away from the panel. The panel itself counts as
-    // "near", so the toggle stays clickable while the pointer is inside it.
-    const float panelWidth = settingsPanelWidthStatic();
-    bool wantPanel = false;
-    if (page == ControllerPage::MinecraftSelection && mouseX_ >= 0.0f) {
-        wantPanel = settingsOpen_ ? mouseX_ <= panelWidth + 24.0f : mouseX_ <= 8.0f;
+    if (page == ControllerPage::MinecraftSelection) {
+        // Process discovery runs every second; clamp if games disappear while
+        // the user is on a later page. A PID is resolved again before Enter.
+        selectionPage_ = LauncherLayout::clampPage(selectionPage_, model_.minecraftProcesses().size());
     }
-    settingsOpen_ = wantPanel;
-    const float panelTarget = settingsOpen_ ? 1.0f : 0.0f;
-    settingsProgress_ += (panelTarget - settingsProgress_) *
-        static_cast<float>(1.0 - std::exp(-20.0 * delta));
-    if (settingsProgress_ > 0.999f) settingsProgress_ = 1.0f;
-    if (settingsProgress_ < 0.001f) settingsProgress_ = 0.0f;
-
-    // Option description appears only while the pointer hovers that option,
-    // so the panel stays clean at rest.
-    settingsToggleHovered_ = settingsProgress_ > 0.5f &&
-        pointerIn(settingsPanelOffset() + 18.0f, 60.0f, 196.0f, 28.0f);
-    const float hintTarget = settingsToggleHovered_ ? 1.0f : 0.0f;
-    settingsHintProgress_ += (hintTarget - settingsHintProgress_) *
-        static_cast<float>(1.0 - std::exp(-24.0 * delta));
-    if (settingsHintProgress_ > 0.999f) settingsHintProgress_ = 1.0f;
-    if (settingsHintProgress_ < 0.001f) settingsHintProgress_ = 0.0f;
     InvalidateRect(window_, nullptr, FALSE);
-}
-
-float ControllerUi::settingsPanelWidthStatic() {
-    return 232.0f;
-}
-
-float ControllerUi::settingsPanelOffset() const {
-    return -(settingsPanelWidthStatic() + 6.0f) * (1.0f - settingsProgress_);
-}
-
-void ControllerUi::drawSettingsPanel(Gdiplus::Graphics& graphics) {
-    if (settingsProgress_ <= 0.0f) return;
-    const float width = settingsPanelWidthStatic();
-    const float left = settingsPanelOffset();
-    // Slightly dim whatever is behind the panel so it reads as an overlay.
-    Gdiplus::SolidBrush shade(Gdiplus::Color(
-        static_cast<BYTE>(80.0f * settingsProgress_), 0, 0, 0));
-    graphics.FillRectangle(&shade, left + width, 0.0f, CanvasWidth - left - width,
-        CanvasHeight);
-    Gdiplus::SolidBrush panelFill(Gdiplus::Color(255, 22, 22, 22));
-    graphics.FillRectangle(&panelFill, left, 0.0f, width, CanvasHeight);
-    Gdiplus::Pen edge(Gdiplus::Color(255, 45, 45, 45), 1.0f);
-    graphics.DrawLine(&edge, left + width - 0.5f, 0.0f,
-        left + width - 0.5f, CanvasHeight);
-
-    drawText(graphics, ls(Ls::SettingsLabel), left + 18, 14, 160, 24, 14,
-        Gdiplus::Color(255, 216, 216, 216), true);
-    Gdiplus::Pen divider(Gdiplus::Color(255, 45, 45, 45), 1.0f);
-    graphics.DrawLine(&divider, left + 16, 46.5f, left + width - 16, 46.5f);
-
-    const bool enabled = model_.autoInjectEnabled();
-    const bool hovered = pointerIn(left + 18, 60, 196, 28);
-    // Checked state is a plain solid green square, not a box with an inner mark.
-    drawRoundedRect(graphics, left + 18, 64, 14, 14, 2,
-        enabled ? Gdiplus::Color(255, 118, 118, 118) : Gdiplus::Color(255, 31, 31, 31),
-        enabled ? Gdiplus::Color(255, 118, 118, 118)
-                : (hovered ? Gdiplus::Color(255, 95, 95, 95)
-                           : Gdiplus::Color(255, 61, 61, 61)));
-    if (enabled) {
-        // White tick drawn into the solid green square.
-        Gdiplus::Pen tick(Gdiplus::Color(255, 246, 246, 246), 1.6f);
-        tick.SetLineCap(Gdiplus::LineCapRound, Gdiplus::LineCapRound,
-            Gdiplus::DashCapRound);
-        const Gdiplus::PointF points[3] = {
-            {left + 21.4f, 71.4f},
-            {left + 24.3f, 74.4f},
-            {left + 29.6f, 67.8f}};
-        graphics.DrawLines(&tick, points, 3);
-    }
-    drawText(graphics, ls(Ls::AutoInjectLabel), left + 40, 60, width - 58, 22, 12,
-        hovered ? Gdiplus::Color(255, 225, 225, 225)
-                : Gdiplus::Color(255, 200, 200, 200));
-
-    // Nothing is printed underneath the option: the skipped/failed explanation
-    // is folded into the floating tooltip together with the description.
-    const auto status = model_.status();
-    const std::wstring hint =
-        (!status.empty() && status != ls(Ls::AutoInjectWaiting))
-            ? status
-            : std::wstring(ls(Ls::AutoInjectHint));
-
-    // Option description is a floating tooltip next to the pointer, shown only
-    // while hovering the option, so nothing is printed under the panel rows.
-    if (settingsHintProgress_ > 0.0f && mouseX_ >= 0.0f) {
-        const BYTE alpha = static_cast<BYTE>(255.0f * settingsHintProgress_);
-        const float tipWidth = 268.0f;
-        const float tipHeight = 96.0f;
-        float tipX = mouseX_ + 16.0f;
-        float tipY = mouseY_ + 18.0f;
-        tipX = std::min(std::max(tipX, 8.0f), CanvasWidth - tipWidth - 8.0f);
-        tipY = std::min(std::max(tipY, 8.0f), CanvasHeight - tipHeight - 8.0f);
-        drawRoundedRect(graphics, tipX, tipY, tipWidth, tipHeight, 6.0f,
-            Gdiplus::Color(static_cast<BYTE>(alpha * 0.96f), 32, 31, 33),
-            Gdiplus::Color(alpha, 64, 63, 65));
-        drawText(graphics, hint, tipX + 12, tipY + 10,
-            tipWidth - 24, tipHeight - 20, 10,
-            Gdiplus::Color(alpha, 198, 196, 200), false,
-            Gdiplus::StringAlignmentNear, true);
-    }
 }
 
 void ControllerUi::drawTransitionMasks(Gdiplus::Graphics& graphics) {
@@ -363,6 +273,19 @@ LRESULT ControllerUi::handleMessage(UINT message, WPARAM wParam, LPARAM lParam) 
         trackingMouse_ = false;
         InvalidateRect(window_, nullptr, FALSE);
         return 0;
+    case WM_MOUSEWHEEL:
+        if (model_.page() == ControllerPage::MinecraftSelection) {
+            const auto count = model_.minecraftProcesses().size();
+            selectionPage_ = LauncherLayout::clampPage(selectionPage_, count);
+            if (GET_WHEEL_DELTA_WPARAM(wParam) < 0 && selectionPage_ + 1 < LauncherLayout::pageCount(count)) {
+                ++selectionPage_;
+            } else if (GET_WHEEL_DELTA_WPARAM(wParam) > 0 && selectionPage_ > 0) {
+                --selectionPage_;
+            }
+            selectionFocus_ = SelectionFocus::None;
+            InvalidateRect(window_, nullptr, FALSE);
+        }
+        return 0;
     case WM_LBUTTONDOWN: {
         const float x = static_cast<float>(GET_X_LPARAM(lParam)) / scaleX_;
         const float y = static_cast<float>(GET_Y_LPARAM(lParam)) / scaleY_;
@@ -381,32 +304,35 @@ LRESULT ControllerUi::handleMessage(UINT message, WPARAM wParam, LPARAM lParam) 
             if (hit(x, y, 363, 306, 50, 25)) model_.reopenBrowserAuthentication();
             else if (hit(x, y, 420, 306, 50, 25)) model_.cancelBrowserAuthentication();
         } else if (page == ControllerPage::MinecraftSelection) {
-            const float panelLeft = settingsPanelOffset();
-            const float panelWidth = settingsPanelWidthStatic();
-            if (settingsProgress_ > 0.35f && x >= panelLeft &&
-                    x <= panelLeft + panelWidth) {
-                // Points inside the flyout belong to the settings panel; the
-                // process rows underneath must not react.
-                if (hit(x, y, panelLeft + 18.0f, 60.0f, 196.0f, 28.0f)) {
-                    model_.setAutoInjectEnabled(!model_.autoInjectEnabled());
-                }
-                return 0;
-            }
             const auto processes = model_.minecraftProcesses();
-            if (processes.empty()) {
+            selectionPage_ = LauncherLayout::clampPage(selectionPage_, processes.size());
+            const auto target = LauncherLayout::selectionHit(x, y, processes.size(), selectionPage_);
+            switch (target.action) {
+            case LauncherLayout::Action::Refresh:
+                selectionFocus_ = SelectionFocus::Refresh;
                 model_.refreshMinecraftProcesses();
-            } else {
-                float rowY = 210.0f;
-                for (const auto& process : processes) {
-                    if (hit(x, y, 252, rowY, 320, 48) && !process.alreadyInjected) {
-                        // Injection takes tens of seconds inside the target; keep it
-                        // off the window thread so the loader never freezes.
-                        model_.startInjection(process.pid);
-                        break;
-                    }
-                    rowY += 58.0f;
-                    if (rowY > 410.0f) break;
+                break;
+            case LauncherLayout::Action::ToggleAuto:
+                selectionFocus_ = SelectionFocus::AutoInject;
+                model_.setAutoInjectEnabled(!model_.autoInjectEnabled());
+                break;
+            case LauncherLayout::Action::PreviousPage:
+                --selectionPage_;
+                selectionFocus_ = SelectionFocus::None;
+                break;
+            case LauncherLayout::Action::NextPage:
+                ++selectionPage_;
+                selectionFocus_ = SelectionFocus::None;
+                break;
+            case LauncherLayout::Action::Inject:
+                selectionFocus_ = SelectionFocus::Process;
+                selectedProcessId_ = processes[target.processIndex].pid;
+                if (!processes[target.processIndex].alreadyInjected) {
+                    // Injection is asynchronous; never block the UI thread.
+                    model_.startInjection(selectedProcessId_);
                 }
+                break;
+            case LauncherLayout::Action::None: break;
             }
         } else if (page == ControllerPage::LoadingComplete && hit(x, y, 356, 348, 112, 36)) {
             DestroyWindow(window_);
@@ -439,6 +365,7 @@ LRESULT ControllerUi::handleMessage(UINT message, WPARAM wParam, LPARAM lParam) 
         return 0;
     }
     case WM_CHAR: {
+        if (model_.page() != ControllerPage::Login) return 0;
         std::wstring* field = focus_ == Focus::Username ? &model_.username()
             : focus_ == Focus::Password ? &model_.password() : nullptr;
         if (!field) return 0;
@@ -472,6 +399,12 @@ LRESULT ControllerUi::handleMessage(UINT message, WPARAM wParam, LPARAM lParam) 
                 CloseClipboard();
             }
             InvalidateRect(window_, nullptr, FALSE);
+        } else if (model_.page() == ControllerPage::MinecraftSelection) {
+            // A held Enter/Space must not repeatedly toggle auto injection.
+            if ((wParam != VK_RETURN && wParam != VK_SPACE) || (lParam & (1L << 30)) == 0) {
+                selectionKey(wParam);
+                InvalidateRect(window_, nullptr, FALSE);
+            }
         }
         return 0;
     case WM_DPICHANGED: {
@@ -491,6 +424,69 @@ LRESULT ControllerUi::handleMessage(UINT message, WPARAM wParam, LPARAM lParam) 
     }
 }
 
+void ControllerUi::selectionKey(WPARAM key) {
+    const auto processes = model_.minecraftProcesses();
+    const std::size_t count = processes.size();
+    selectionPage_ = LauncherLayout::clampPage(selectionPage_, count);
+    auto current = std::find_if(processes.begin(), processes.end(), [this](const MinecraftProcess& process) {
+        return process.pid == selectedProcessId_;
+    });
+    const auto focusVisibleProcess = [&]() {
+        const std::size_t first = selectionPage_ * LauncherLayout::RowsPerPage;
+        if (first < count) selectedProcessId_ = processes[first].pid;
+    };
+
+    if (key == VK_F5) {
+        selectionFocus_ = SelectionFocus::Refresh;
+        model_.refreshMinecraftProcesses();
+    } else if (key == VK_TAB) {
+        const bool backwards = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+        if (!backwards) {
+            if (selectionFocus_ == SelectionFocus::Refresh)
+                selectionFocus_ = count ? SelectionFocus::Process : SelectionFocus::AutoInject;
+            else if (selectionFocus_ == SelectionFocus::Process)
+                selectionFocus_ = SelectionFocus::AutoInject;
+            else selectionFocus_ = SelectionFocus::Refresh;
+        } else {
+            if (selectionFocus_ == SelectionFocus::AutoInject)
+                selectionFocus_ = count ? SelectionFocus::Process : SelectionFocus::Refresh;
+            else if (selectionFocus_ == SelectionFocus::Process)
+                selectionFocus_ = SelectionFocus::Refresh;
+            else selectionFocus_ = SelectionFocus::AutoInject;
+        }
+        if (selectionFocus_ == SelectionFocus::Process) {
+            const std::size_t first = selectionPage_ * LauncherLayout::RowsPerPage;
+            const std::size_t last = std::min(count, first + LauncherLayout::RowsPerPage);
+            const auto visible = std::find_if(processes.begin() + first, processes.begin() + last,
+                [this](const MinecraftProcess& process) { return process.pid == selectedProcessId_; });
+            if (visible == processes.begin() + last) focusVisibleProcess();
+        }
+    } else if ((key == VK_UP || key == VK_DOWN) && count) {
+        std::size_t index = selectionPage_ * LauncherLayout::RowsPerPage;
+        if (selectionFocus_ == SelectionFocus::Process && current != processes.end()) {
+            index = static_cast<std::size_t>(current - processes.begin());
+            if (key == VK_UP && index > 0) --index;
+            else if (key == VK_DOWN && index + 1 < count) ++index;
+        }
+        selectedProcessId_ = processes[index].pid;
+        selectionPage_ = index / LauncherLayout::RowsPerPage;
+        selectionFocus_ = SelectionFocus::Process;
+    } else if (key == VK_PRIOR || key == VK_NEXT) {
+        if (key == VK_PRIOR && selectionPage_ > 0) --selectionPage_;
+        if (key == VK_NEXT && selectionPage_ + 1 < LauncherLayout::pageCount(count)) ++selectionPage_;
+        if (count) {
+            focusVisibleProcess();
+            selectionFocus_ = SelectionFocus::Process;
+        }
+    } else if (key == VK_RETURN || key == VK_SPACE) {
+        if (selectionFocus_ == SelectionFocus::Refresh) model_.refreshMinecraftProcesses();
+        else if (selectionFocus_ == SelectionFocus::AutoInject)
+            model_.setAutoInjectEnabled(!model_.autoInjectEnabled());
+        else if (selectionFocus_ == SelectionFocus::Process && current != processes.end()
+                && !current->alreadyInjected) model_.startInjection(current->pid);
+    }
+}
+
 void ControllerUi::paint() {
     PAINTSTRUCT paint{};
     HDC target = BeginPaint(window_, &paint);
@@ -501,40 +497,34 @@ void ControllerUi::paint() {
     HDC bufferDc = CreateCompatibleDC(target);
     HBITMAP buffer = CreateCompatibleBitmap(target, width, height);
     const auto previous = SelectObject(bufferDc, buffer);
-    Gdiplus::Graphics graphics(bufferDc);
-    graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-    graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
-    graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-    scaleX_ = static_cast<float>(width) / CanvasWidth;
-    scaleY_ = static_cast<float>(height) / CanvasHeight;
-    graphics.ScaleTransform(scaleX_, scaleY_);
-    Gdiplus::SolidBrush background(Gdiplus::Color(255, 20, 20, 20));
-    graphics.FillRectangle(&background, 0.0f, 0.0f, CanvasWidth, CanvasHeight);
-    Gdiplus::SolidBrush accent(Gdiplus::Color(255, 118, 118, 118));
-    graphics.FillRectangle(&accent, 0.0f, 0.0f, CanvasWidth, 3.0f);
-    Gdiplus::Pen frame(Gdiplus::Color(255, 48, 48, 48), 1.0f);
-    graphics.DrawRectangle(&frame, 12.0f, 14.0f, CanvasWidth - 24.0f, CanvasHeight - 28.0f);
+    {
+        Gdiplus::Graphics graphics(bufferDc);
+        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+        scaleX_ = static_cast<float>(width) / CanvasWidth;
+        scaleY_ = static_cast<float>(height) / CanvasHeight;
+        graphics.ScaleTransform(scaleX_, scaleY_);
+        Gdiplus::SolidBrush background(Gdiplus::Color(255, 13, 10, 22));
+        graphics.FillRectangle(&background, 0.0f, 0.0f, CanvasWidth, CanvasHeight);
+        Gdiplus::SolidBrush accent(Gdiplus::Color(255, 142, 92, 192));
+        graphics.FillRectangle(&accent, 0.0f, 0.0f, CanvasWidth, 3.0f);
+        Gdiplus::Pen frame(Gdiplus::Color(255, 51, 39, 65), 1.0f);
+        graphics.DrawRectangle(&frame, 12.0f, 14.0f, CanvasWidth - 24.0f, CanvasHeight - 28.0f);
 
-    switch (model_.page()) {
-    case ControllerPage::Login: drawLogin(graphics); break;
-    case ControllerPage::BrowserAuth: drawBrowserAuth(graphics); break;
-    case ControllerPage::MinecraftSelection: drawMinecraftSelection(graphics); break;
-    case ControllerPage::Loading: drawLoading(graphics); break;
-    case ControllerPage::CachePrompt: drawCachePrompt(graphics); break;
-    case ControllerPage::LoadingComplete: drawLoadingComplete(graphics); break;
-    case ControllerPage::OutdatedLauncher: drawOutdated(graphics); break;
-    case ControllerPage::Error: drawError(graphics); break;
-    }
-    drawTransitionMasks(graphics);
-    if (model_.page() == ControllerPage::MinecraftSelection) {
-        // Static three-dot handle marking the settings flyout edge; it does not
-        // react to the pointer.
-        Gdiplus::SolidBrush handle(Gdiplus::Color(85, 208, 208, 208));
-        for (int index = 0; index < 3; ++index) {
-            graphics.FillEllipse(&handle, 6.0f, 228.0f + index * 8.0f, 3.0f, 3.0f);
+        switch (model_.page()) {
+        case ControllerPage::Login: drawLogin(graphics); break;
+        case ControllerPage::BrowserAuth: drawBrowserAuth(graphics); break;
+        case ControllerPage::MinecraftSelection: drawMinecraftSelection(graphics); break;
+        case ControllerPage::Loading: drawLoading(graphics); break;
+        case ControllerPage::CachePrompt: drawCachePrompt(graphics); break;
+        case ControllerPage::LoadingComplete: drawLoadingComplete(graphics); break;
+        case ControllerPage::OutdatedLauncher: drawOutdated(graphics); break;
+        case ControllerPage::Error: drawError(graphics); break;
         }
-    }
-    drawSettingsPanel(graphics);
+        // The remade starting screen supplies its own artwork and controls.
+        if (model_.page() != ControllerPage::MinecraftSelection) drawTransitionMasks(graphics);
+    } // Flush and release GDI+ before copying or deleting its backing DC.
 
     BitBlt(target, 0, 0, width, height, bufferDc, 0, 0, SRCCOPY);
     SelectObject(bufferDc, previous);
@@ -566,7 +556,7 @@ std::wstring ControllerUi::ellipsize(Gdiplus::Graphics& graphics,
     if (text.empty() || maxWidth <= 0.0f) return text;
     Gdiplus::FontFamily loaded[4];
     int found = 0;
-    fonts_.GetFamilies(4, loaded, &found);
+    if (fonts_) fonts_->GetFamilies(4, loaded, &found);
     const Gdiplus::FontFamily* family = Gdiplus::FontFamily::GenericSansSerif();
     for (int index = 0; index < found; ++index) {
         wchar_t familyName[LF_FACESIZE]{};
@@ -706,7 +696,7 @@ void ControllerUi::drawText(Gdiplus::Graphics& graphics, const std::wstring& tex
                             Gdiplus::StringAlignment alignment, bool wrap) {
     Gdiplus::FontFamily loaded[4];
     int found = 0;
-    fonts_.GetFamilies(4, loaded, &found);
+    if (fonts_) fonts_->GetFamilies(4, loaded, &found);
     const Gdiplus::FontFamily* family = Gdiplus::FontFamily::GenericSansSerif();
     for (int index = 0; index < found; ++index) {
         wchar_t familyName[LF_FACESIZE]{};
@@ -841,51 +831,210 @@ void ControllerUi::drawBrowserAuth(Gdiplus::Graphics& graphics) {
 }
 
 void ControllerUi::drawMinecraftSelection(Gdiplus::Graphics& graphics) {
+    using namespace LauncherLayout;
     const auto processes = model_.minecraftProcesses();
-    if (processes.empty()) {
-        drawLogo(graphics, 182.0f - 80.0f * logoPosition_);
-        // With the auto-inject watchdog armed there is no reason to tell the
-        // user to open the game by hand: the loader is already waiting for the
-        // window and will inject as soon as it appears.
-        const bool waiting = model_.autoInjectArmed();
-        drawText(graphics,
-            ls(waiting ? Ls::AutoInjectWaitingTitle : Ls::MinecraftNotFound),
-            295, 234, 234, 24, 13, Gdiplus::Color(255, 216, 216, 216), true,
-            Gdiplus::StringAlignmentCenter);
-        drawText(graphics,
-            ls(waiting ? Ls::AutoInjectWaitingDetail : Ls::OpenMinecraftFirst),
-            295, 251, 234, 22, 12, Gdiplus::Color(255, 114, 114, 114), false,
-            Gdiplus::StringAlignmentCenter);
-        return;
+    const std::size_t page = clampPage(selectionPage_, processes.size());
+
+    // A single embedded, offline image establishes the lunar artwork on the
+    // page the user actually sees at startup. No network request is needed.
+    if (eclipseBackground_ && eclipseBackground_->GetLastStatus() == Gdiplus::Ok) {
+        graphics.DrawImage(eclipseBackground_.get(), Gdiplus::RectF(0, 0, Width, Height),
+            0.0f, 0.0f, static_cast<float>(eclipseBackground_->GetWidth()),
+            static_cast<float>(eclipseBackground_->GetHeight()), Gdiplus::UnitPixel);
+    } else {
+        Gdiplus::SolidBrush fallback(Gdiplus::Color(255, 13, 9, 25));
+        graphics.FillRectangle(&fallback, 0.0f, 0.0f, Width, Height);
     }
-    drawLogo(graphics, 182.0f - 80.0f * logoPosition_);
-    drawText(graphics, ls(Ls::SelectMinecraft), 220, 150, 384, 38, 18,
-        Gdiplus::Color(255, 216, 216, 216), true, Gdiplus::StringAlignmentCenter);
-    drawText(graphics,
-        ls(model_.autoInjectEnabled() ? Ls::AutoInjectActiveHint
-                                      : Ls::EnsureGameLoaded),
-        220, 179, 384, 22, 12,
-        Gdiplus::Color(255, 114, 114, 114), false, Gdiplus::StringAlignmentCenter);
-    float y = 210.0f;
-    for (const auto& process : processes) {
-        const bool hovered = !process.alreadyInjected && pointerIn(252, y, 320, 48);
-        drawRoundedRect(graphics, 252, y, 320, 48, 4,
-            process.alreadyInjected ? Gdiplus::Color(255, 27, 27, 27)
-                : hovered ? Gdiplus::Color(255, 47, 47, 47) : Gdiplus::Color(255, 34, 34, 34),
-            Gdiplus::Color(255, 63, 63, 63));
-        // Title box: from 268 to the button right edge (572), minus a small
-        // margin. The previous 210px box clipped long titles.
-        const float titleWidth = 560.0f - 268.0f;
-        drawText(graphics, ellipsize(graphics, process.title, 13.0f, titleWidth),
-            268, y + 4, titleWidth, 22, 13, Gdiplus::Color(255, 200, 200, 200));
-        drawText(graphics, (process.alreadyInjected ? ls(Ls::Injected) : L"PID ") +
-            std::to_wstring(process.pid) + (process.alreadyInjected ? L"]" : L""),
-            268, y + 24, titleWidth, 18, 11,
-            Gdiplus::Color(255, 103, 103, 103));
-        y += 58.0f;
-        if (y > 410.0f) break;
+    Gdiplus::LinearGradientBrush sideShade(Gdiplus::PointF(300, 0), Gdiplus::PointF(824, 0),
+        Gdiplus::Color(0, 7, 4, 15), Gdiplus::Color(220, 7, 4, 15));
+    graphics.FillRectangle(&sideShade, 300.0f, 0.0f, 524.0f, Height);
+    Gdiplus::LinearGradientBrush bottomShade(Gdiplus::PointF(0, 285), Gdiplus::PointF(0, 484),
+        Gdiplus::Color(0, 7, 4, 15), Gdiplus::Color(225, 7, 4, 15));
+    graphics.FillRectangle(&bottomShade, 0.0f, 285.0f, 415.0f, 199.0f);
+
+    // Soft halo behind the supplied purple wordmark, keeping its dark edges
+    // legible over the moon without modifying the artwork itself.
+    Gdiplus::GraphicsPath haloPath;
+    haloPath.AddEllipse(30.0f, 14.0f, 316.0f, 150.0f);
+    Gdiplus::PathGradientBrush halo(&haloPath);
+    halo.SetCenterColor(Gdiplus::Color(105, 187, 151, 224));
+    Gdiplus::Color haloEdge(0, 187, 151, 224);
+    INT haloColors = 1;
+    halo.SetSurroundColors(&haloEdge, &haloColors);
+    graphics.FillPath(&halo, &haloPath);
+    if (inevitableWordmark_ && inevitableWordmark_->GetLastStatus() == Gdiplus::Ok) {
+        graphics.DrawImage(inevitableWordmark_.get(), 48.0f, 38.0f, 270.0f, 101.6f);
+    } else {
+        drawText(graphics, L"INEVITABLE", 48, 52, 280, 64, 32,
+            Gdiplus::Color(255, 226, 209, 249), true);
+    }
+    drawRoundedRect(graphics, 48, 335, 133, 24, 12,
+        Gdiplus::Color(150, 41, 29, 59), Gdiplus::Color(150, 137, 101, 174));
+    drawText(graphics, ls(Ls::LauncherEyebrow), 57, 335, 115, 24, 9,
+        Gdiplus::Color(255, 220, 201, 240), true, Gdiplus::StringAlignmentCenter);
+    drawText(graphics, ls(Ls::LauncherHeroTitle), 47, 369, 348, 35, 23,
+        Gdiplus::Color(255, 248, 243, 255), true);
+    drawText(graphics, ls(Ls::LauncherHeroDetail), 48, 408, 338, 23, 12,
+        Gdiplus::Color(255, 191, 181, 206));
+    drawText(graphics, L"V" INEVITABLE_VERSION_W, 48, 445, 86, 18, 10,
+        Gdiplus::Color(255, 151, 132, 172), true);
+
+    // Rounded translucent card, with a restrained border and a clear
+    // separation between choosing a process and automatic injection.
+    drawRoundedRect(graphics, Card.x + 1, Card.y + 5, Card.width, Card.height, 16,
+        Gdiplus::Color(100, 0, 0, 0));
+    drawRoundedRect(graphics, Card.x, Card.y, Card.width, Card.height, 16,
+        Gdiplus::Color(236, 15, 12, 24), Gdiplus::Color(190, 93, 69, 116));
+    Gdiplus::SolidBrush dot(Gdiplus::Color(255, 175, 126, 234));
+    graphics.FillEllipse(&dot, 440.0f, 48.0f, 6.0f, 6.0f);
+    drawText(graphics, ls(Ls::LauncherEyebrow), 452, 42, 215, 18, 10,
+        Gdiplus::Color(255, 175, 153, 199), true);
+    drawRoundedRect(graphics, 711, 39, 65, 23, 11,
+        Gdiplus::Color(255, 39, 29, 52), Gdiplus::Color(255, 71, 53, 88));
+    drawText(graphics, L"V" INEVITABLE_VERSION_W, 711, 39, 65, 23, 10,
+        Gdiplus::Color(255, 210, 187, 234), true, Gdiplus::StringAlignmentCenter);
+    drawText(graphics, ls(Ls::LauncherHeading), 439, 75, 337, 30, 22,
+        Gdiplus::Color(255, 247, 242, 253), true);
+    drawText(graphics, ls(Ls::LauncherIntro), 439, 108, 337, 19, 12,
+        Gdiplus::Color(255, 166, 154, 181));
+    drawText(graphics, ls(Ls::LauncherWorldHint), 439, 128, 337, 18, 10,
+        Gdiplus::Color(255, 183, 151, 208));
+    drawText(graphics, ls(Ls::LauncherRunningGames), 439, 153, 240, 21, 10,
+        Gdiplus::Color(255, 173, 156, 191), true);
+    const bool refreshHover = pointerIn(Refresh.x, Refresh.y, Refresh.width, Refresh.height);
+    drawRoundedRect(graphics, Refresh.x, Refresh.y, Refresh.width, Refresh.height, 7,
+        refreshHover ? Gdiplus::Color(255, 63, 45, 78) : Gdiplus::Color(255, 42, 32, 53),
+        selectionFocus_ == SelectionFocus::Refresh ? Gdiplus::Color(255, 199, 155, 244)
+                                                   : Gdiplus::Color(255, 79, 59, 94));
+    drawText(graphics, ls(Ls::LauncherRefresh), Refresh.x, Refresh.y, Refresh.width, Refresh.height,
+        11, Gdiplus::Color(255, 225, 211, 239), true, Gdiplus::StringAlignmentCenter);
+
+    if (processes.empty()) {
+        Gdiplus::Pen circle(Gdiplus::Color(255, 91, 71, 112), 1.5f);
+        graphics.DrawEllipse(&circle, 586.0f, 206.0f, 44.0f, 44.0f);
+        Gdiplus::Pen center(Gdiplus::Color(255, 187, 153, 221), 1.5f);
+        graphics.DrawLine(&center, 598.0f, 228.0f, 618.0f, 228.0f);
+        graphics.DrawLine(&center, 608.0f, 218.0f, 608.0f, 238.0f);
+        const bool waiting = model_.autoInjectArmed();
+        drawText(graphics, ls(waiting ? Ls::AutoInjectWaitingTitle : Ls::LauncherNoGames),
+            439, 260, 337, 25, 14, Gdiplus::Color(255, 232, 223, 242), true,
+            Gdiplus::StringAlignmentCenter);
+        drawText(graphics, ls(waiting ? Ls::AutoInjectWaitingDetail : Ls::LauncherNoGamesDetail),
+            439, 288, 337, 30, 11, Gdiplus::Color(255, 158, 145, 173), false,
+            Gdiplus::StringAlignmentCenter, true);
+    } else {
+        const std::size_t first = page * RowsPerPage;
+        for (std::size_t row = 0; row < RowsPerPage && first + row < processes.size(); ++row) {
+            const MinecraftProcess& process = processes[first + row];
+            const Rect box = processRow(row);
+            const bool hovered = !process.alreadyInjected && pointerIn(box.x, box.y, box.width, box.height);
+            const bool focused = selectionFocus_ == SelectionFocus::Process && selectedProcessId_ == process.pid;
+            drawRoundedRect(graphics, box.x, box.y, box.width, box.height, 8,
+                process.alreadyInjected ? Gdiplus::Color(255, 24, 20, 31)
+                    : hovered ? Gdiplus::Color(255, 48, 34, 61) : Gdiplus::Color(255, 32, 25, 41),
+                focused ? Gdiplus::Color(255, 199, 155, 244) : Gdiplus::Color(255, 67, 51, 79));
+            Gdiplus::SolidBrush processDot(process.alreadyInjected ? Gdiplus::Color(255, 102, 89, 114)
+                                                                   : Gdiplus::Color(255, 172, 121, 224));
+            graphics.FillEllipse(&processDot, box.x + 12, box.y + 20, 7.0f, 7.0f);
+            const float titleWidth = 218.0f;
+            drawText(graphics, ellipsize(graphics, process.title, 12.0f, titleWidth),
+                box.x + 26, box.y + 5, titleWidth, 20, 12,
+                Gdiplus::Color(255, 235, 228, 243), true);
+            drawText(graphics, L"PID " + std::to_wstring(process.pid), box.x + 26, box.y + 24,
+                titleWidth, 17, 10, Gdiplus::Color(255, 146, 132, 161));
+            drawText(graphics, ls(process.alreadyInjected ? Ls::LauncherLoaded : Ls::LauncherInject),
+                box.x + 252, box.y + 4, 75, 40, 9,
+                process.alreadyInjected ? Gdiplus::Color(255, 125, 113, 138)
+                                        : Gdiplus::Color(255, 211, 176, 244),
+                true, Gdiplus::StringAlignmentCenter);
+        }
+        if (pageCount(processes.size()) > 1) {
+            drawText(graphics, std::to_wstring(page + 1) + L" / " + std::to_wstring(pageCount(processes.size())),
+                648, 347, 48, 24, 10, Gdiplus::Color(255, 159, 144, 174), false,
+                Gdiplus::StringAlignmentCenter);
+            const auto pager = [&](const Rect& box, bool enabled, bool next) {
+                const bool hovered = enabled && pointerIn(box.x, box.y, box.width, box.height);
+                drawRoundedRect(graphics, box.x, box.y, box.width, box.height, 6,
+                    hovered ? Gdiplus::Color(255, 62, 44, 75) : Gdiplus::Color(255, 36, 28, 45),
+                    Gdiplus::Color(255, 67, 51, 79));
+                Gdiplus::Pen chevron(enabled ? Gdiplus::Color(255, 225, 211, 239)
+                                             : Gdiplus::Color(255, 90, 77, 102), 1.5f);
+                const float centerX = box.x + box.width / 2.0f;
+                const float centerY = box.y + box.height / 2.0f;
+                const float direction = next ? 1.0f : -1.0f;
+                graphics.DrawLine(&chevron, centerX - direction * 2, centerY - 4, centerX + direction * 2, centerY);
+                graphics.DrawLine(&chevron, centerX + direction * 2, centerY, centerX - direction * 2, centerY + 4);
+            };
+            pager(Previous, page > 0, false);
+            pager(Next, page + 1 < pageCount(processes.size()), true);
+        }
+    }
+
+    Gdiplus::Pen divider(Gdiplus::Color(255, 53, 40, 64), 1.0f);
+    graphics.DrawLine(&divider, 439.0f, 374.0f, 776.0f, 374.0f);
+    const bool autoEnabled = model_.autoInjectEnabled();
+    const bool autoHover = pointerIn(AutoInject.x, AutoInject.y, AutoInject.width, AutoInject.height);
+    drawRoundedRect(graphics, AutoInject.x, AutoInject.y, AutoInject.width, AutoInject.height, 8,
+        autoHover ? Gdiplus::Color(255, 43, 32, 54) : Gdiplus::Color(255, 29, 23, 37),
+        selectionFocus_ == SelectionFocus::AutoInject ? Gdiplus::Color(255, 199, 155, 244)
+                                                     : Gdiplus::Color(255, 61, 47, 72));
+    drawText(graphics, ls(Ls::AutoInjectLabel), 451, 387, 230, 20, 12,
+        Gdiplus::Color(255, 231, 220, 241), true);
+    const std::wstring status = model_.status();
+    const std::wstring autoDetail = !status.empty() && status != ls(Ls::AutoInjectWaiting)
+        ? ellipsize(graphics, status, 10, 235) : std::wstring(ls(Ls::LauncherAutoNewOnly));
+    drawText(graphics, autoDetail, 451, 407, 235, 16, 10, Gdiplus::Color(255, 155, 140, 170));
+    drawRoundedRect(graphics, 721, 394, 44, 24, 12,
+        autoEnabled ? Gdiplus::Color(255, 147, 93, 199) : Gdiplus::Color(255, 70, 59, 80));
+    Gdiplus::SolidBrush knob(Gdiplus::Color(255, 246, 239, 252));
+    graphics.FillEllipse(&knob, autoEnabled ? 743.0f : 724.0f, 397.0f, 18.0f, 18.0f);
+    drawText(graphics, ls(autoEnabled ? Ls::LauncherOn : Ls::LauncherOff),
+        autoEnabled ? 723.0f : 744.0f, 395, 19, 22, 8,
+        Gdiplus::Color(255, 239, 225, 249), true, Gdiplus::StringAlignmentCenter);
+
+    // Preserve the full auto-injection explanation/error even when the short
+    // status line is ellipsized. The tooltip never covers the toggle itself.
+    if (autoHover) {
+        const std::wstring detail = !status.empty() && status != ls(Ls::AutoInjectWaiting)
+            ? status : std::wstring(ls(Ls::AutoInjectHint));
+        drawRoundedRect(graphics, 493, 278, 270, 96, 8,
+            Gdiplus::Color(247, 27, 21, 36), Gdiplus::Color(255, 103, 78, 122));
+        drawText(graphics, detail, 505, 288, 246, 76, 10,
+            Gdiplus::Color(255, 221, 208, 233), false,
+            Gdiplus::StringAlignmentNear, true);
     }
 }
+
+#ifdef INEVITABLE_LAUNCHER_RENDER_TEST
+bool ControllerUi::renderSelectionPreview(const wchar_t* outputPath) {
+    if (!outputPath || !fonts_ || !eclipseBackground_ || !inevitableWordmark_ ||
+            eclipseBackground_->GetLastStatus() != Gdiplus::Ok ||
+            inevitableWordmark_->GetLastStatus() != Gdiplus::Ok) return false;
+    Gdiplus::FontFamily families[4];
+    INT familyCount = 0;
+    if (fonts_->GetFamilies(4, families, &familyCount) != Gdiplus::Ok || familyCount == 0) return false;
+    Gdiplus::Bitmap bitmap(static_cast<INT>(CanvasWidth), static_cast<INT>(CanvasHeight), PixelFormat32bppARGB);
+    if (bitmap.GetLastStatus() != Gdiplus::Ok) return false;
+    {
+        Gdiplus::Graphics graphics(&bitmap);
+        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+        drawMinecraftSelection(graphics);
+    }
+    UINT count = 0, bytes = 0;
+    if (Gdiplus::GetImageEncodersSize(&count, &bytes) != Gdiplus::Ok || !count || !bytes) return false;
+    std::vector<BYTE> storage(bytes);
+    auto* encoders = reinterpret_cast<Gdiplus::ImageCodecInfo*>(storage.data());
+    if (Gdiplus::GetImageEncoders(count, bytes, encoders) != Gdiplus::Ok) return false;
+    for (UINT index = 0; index < count; ++index) {
+        if (encoders[index].MimeType && std::wstring(encoders[index].MimeType) == L"image/png") {
+            return bitmap.Save(outputPath, &encoders[index].Clsid, nullptr) == Gdiplus::Ok;
+        }
+    }
+    return false;
+}
+#endif
 
 void ControllerUi::drawLoading(Gdiplus::Graphics& graphics) {
     drawLogo(graphics, 179.0f - 80.0f * logoPosition_);

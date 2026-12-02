@@ -104,6 +104,23 @@ const wchar_t* const kChinese[] = {
     L"无法写入反射映像",
     L"启动反射加载器失败",
     L"反射加载器返回失败",
+
+    // Remade process-selection starting screen.
+    L"MINECRAFT 客户端",
+    L"为你的游戏而来。",
+    L"启动 Minecraft，然后选择游戏。",
+    L"选择你的游戏",
+    L"连接到正在运行的 Minecraft。",
+    L"26+ 版本请先进入世界再注入。",
+    L"正在运行的游戏",
+    L"刷新",
+    L"未找到游戏",
+    L"启动 Minecraft 后刷新列表。",
+    L"仅自动注入新启动的游戏",
+    L"注入",
+    L"已注入",
+    L"开",
+    L"关",
 };
 
 const wchar_t* const kEnglish[] = {
@@ -201,6 +218,23 @@ const wchar_t* const kEnglish[] = {
     L"Cannot write the reflection image",
     L"Failed to start the reflection loader",
     L"Reflection loader returned failure",
+
+    // Remade process-selection starting screen.
+    L"MINECRAFT CLIENT",
+    L"Play on your terms.",
+    L"Launch Minecraft, then choose your game.",
+    L"Select your game",
+    L"Connect to a running Minecraft instance.",
+    L"26+: enter a world before injecting.",
+    L"RUNNING GAMES",
+    L"Refresh",
+    L"No games found",
+    L"Start Minecraft, then refresh this list.",
+    L"New games only",
+    L"INJECT",
+    L"LOADED",
+    L"ON",
+    L"OFF",
 };
 
 const std::size_t kCount = static_cast<std::size_t>(Ls::Count);
