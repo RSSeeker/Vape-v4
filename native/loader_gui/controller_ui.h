@@ -20,16 +20,8 @@ public:
 
     int run(int showCommand);
 
-#ifdef INEVITABLE_LAUNCHER_RENDER_TEST
-    // Test-only: exercise the same GDI+ page and message handling with an inert model.
-    bool renderSelectionPreview(const wchar_t* outputPath, int scale = 1);
-    void attachTestWindow(HWND window) { window_ = window; }
-    void dispatchTestMessage(UINT message, WPARAM wParam, LPARAM lParam) { handleMessage(message, wParam, lParam); }
-#endif
-
 private:
     enum class Focus { None, Username, Password };
-    enum class SelectionFocus { None, Refresh, Process, AutoInject };
 
     static LRESULT CALLBACK windowProc(HWND window, UINT message,
         WPARAM wParam, LPARAM lParam);
@@ -63,20 +55,21 @@ private:
         float width, float height) const;
     std::unique_ptr<Gdiplus::Image> loadImage(int resourceId);
     void updateFrame();
-    void updateScale(ControllerPage page);
     void drawTransitionMasks(Gdiplus::Graphics& graphics);
-    void selectionKey(WPARAM key);
+    // Settings flyout: slides in when the pointer reaches the left edge and
+    // closes automatically once it moves away. Only shown on the process
+    // selection page, which is where the auto-inject toggle belongs.
+    void drawSettingsPanel(Gdiplus::Graphics& graphics);
+    float settingsPanelOffset() const;
+    static float settingsPanelWidthStatic();
     bool pointerIn(float x, float y, float width, float height) const;
 
     HINSTANCE instance_{};
     HWND window_{};
     ControllerModel& model_;
     ULONG_PTR gdiplusToken_{};
-    // Construct only after GDI+ startup and destroy before GDI+ shutdown.
-    std::unique_ptr<Gdiplus::PrivateFontCollection> fonts_;
+    Gdiplus::PrivateFontCollection fonts_;
     std::unique_ptr<Gdiplus::Image> logo_;
-    std::unique_ptr<Gdiplus::Image> eclipseBackground_;
-    std::unique_ptr<Gdiplus::Image> inevitableWordmark_;
     std::unique_ptr<Gdiplus::Image> maskTop_;
     std::unique_ptr<Gdiplus::Image> maskBottom_;
     std::unique_ptr<Gdiplus::Image> maskLeft_;
@@ -84,9 +77,8 @@ private:
     std::unique_ptr<Gdiplus::Image> roundedRect_;
     std::vector<IStream*> imageStreams_;
     Focus focus_{Focus::None};
-    float scale_{1.0f};
-    float offsetX_{};
-    float offsetY_{};
+    float scaleX_{1.0f};
+    float scaleY_{1.0f};
     float mouseX_{-1.0f};
     float mouseY_{-1.0f};
     bool trackingMouse_{};
@@ -99,7 +91,8 @@ private:
     float logoPosition_{};
     float loadingProgress_{0.05f};
     int previousLoadingStage_{};
-    SelectionFocus selectionFocus_{SelectionFocus::None};
-    std::size_t selectionPage_{};
-    std::uint32_t selectedProcessId_{};
+    bool settingsOpen_{};
+    float settingsProgress_{};
+    float settingsHintProgress_{};
+    bool settingsToggleHovered_{};
 };

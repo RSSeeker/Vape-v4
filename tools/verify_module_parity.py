@@ -481,7 +481,8 @@ MODULE_EXCEPTIONS = set()
 # bridge, must match the baseline. Reviewed translations and loader integrity
 # changes are pinned by content; binary assets are compared byte-for-byte.
 APPROVED_NATIVE = {
-    'native/CMakeLists.txt': '411a588d82ef81f6d24284abe9809166f5aceab7928e324dd2a820aa37093bb6',
+    'native/loader_gui/launcher_preferences.h': '17fb42b61c5fd9ba57bb1593f7de0c43b53b686d98e42754c27072f7ae8e4273',
+    'native/CMakeLists.txt': 'b3e38605fc72bde08b3919c1fc200b2ee77d57c8d1fb72e1f0a49449895f5545',
     'native/brand_version.h.in': '3eebd1f90ec98b677b50128897c475faaad44b258dcc8e05f35952f76a2912c2',
     'native/client_data_path.h': '25aa95db3da49eb37eeb97ec33e26131d7e2fad7810ef8258051e1f66b2f79be',
     'native/dllmain.c': 'ab09419af2aa502121724b26705850575e2bcf44d76162e560e65050c65aecad',
@@ -491,7 +492,7 @@ APPROVED_NATIVE = {
     'native/loader_gui/assets/logo.png': 'e39462748839a9556e55ad6a9bd8814e5974c95bbdd1b756034287e494e2aeba',
     'native/loader_gui/controller_model.cpp': '3628f9457926b935cea6313330c4db6eafeb272be74afd5e71d80970d954ea61',
     'native/loader_gui/controller_model.h': 'b125b3a8a174685686502e01586771e6e3f8bf201c8633a31c0e9cedeac37789',
-    'native/loader_gui/controller_ui.cpp': 'f852f4f94d82f60e427c606dcfe6c7c0745695cd807d677700f7045bf3b742d9',
+    'native/loader_gui/controller_ui.cpp': 'e4a20083e087cf7eb7f8b77d8b0d6bfc50960ed20829f05cc3054e528d6a2637',
     'native/loader_gui/embedded_dll_materializer.cpp': 'c470d3497cd4dd38c2e5f688c2e8eebefdc7773131eee6b42f31d6487c2705c7',
     'native/loader_gui/embedded_dll_materializer.h': '61b6dbe7d36f68e7e4b454f984cd08ba3a369226ea650b21027f97e328f30d9e',
     'native/loader_gui/embedded_resource_integrity.h': 'f05b3c7e458e647768b15cade70e6ffb7e8cc03a582df6b046cd236e3ae80385',
@@ -499,8 +500,8 @@ APPROVED_NATIVE = {
     'native/loader_gui/injection_coordinator.cpp': '84730e2706766f716648072eb8e5153e9c0af7e851edfe5c877af6483f120494',
     'native/loader_gui/loader_language.cpp': '2ab4680092e008f9f547e9960a0f0c738c9dda7631f0a812b51617322c9e823a',
     'native/loader_gui/loader_language.h': '06ec241e8626d994baeba1a5b54f723baa8fc7f27bb13b46ca5c0b0e73d8b2f7',
-    'native/loader_gui/loader_strings.cpp': 'ce8b5c771354381bf54b3beb4133d414eef001c5549025802ca7e6640826fe71',
-    'native/loader_gui/loader_strings.h': '60c3e2f4f4ac7ad18c0686179863b355be22a461b99277a8b66c7915a5191652',
+    'native/loader_gui/loader_strings.cpp': '561990bb49071069fafdcab1b910b7f86627efb55def7f08f06403965d8383ae',
+    'native/loader_gui/loader_strings.h': '252956b897d714475779f7d246b47f526e3804f7b4d4706c154918954b7d1892',
     'native/loader_gui/locked_resource_file.h': '962de2b110e7b4350fef1caff4194d78eefff4fe3243c6c8c3a362575bd30583',
     'native/loader_gui/main.cpp': 'c0e53f00ea8ceadc1672a068c833cc7253a1efb302b53225e054621b6cfa9b86',
     'native/safe_file_materialization.c': 'db608a9b7fec00024ddf7d322e8842fab059bec5a28f3b18186dd1047c8f3bc0',
@@ -513,17 +514,9 @@ APPROVED_NATIVE = {
     'native/tests/locked_resource_file_test.cpp': '61da7589b3249cfa5d608773291de2ff42a8e1cd6bb9964d927929f6420dca5d',
     'native/tests/materializer_fixture.rc': 'e5039e8de87d856490b1bcd4c23f5011a604d090982b21713e0aec229ce9bbfd',
     'native/tests/safe_file_materialization_test.cpp': '2330079c724d0a50778f85e3916a203db485ae5b655dae2f6ac0b90840620383',
-    'native/loader_gui/assets.rc': '4260f2d6669e415a933372d19097b75db0259e3b9fa2c2d6197811bdd8c641bc',
-    'native/loader_gui/controller_ui.h': '0901fa1423d3c1bf41ba3ab2a7b05fb9aae0ff51af88bd9c1c0339d11c5d8354',
-    'native/loader_gui/resource_ids.h': 'faeb55523199a1ba68a52d8be48c9ffdf70567bacf392661f9eef709dabc60c0',
-    'native/loader_gui/assets/eclipse-background.jpg': 'e8726346998eafde1fc9f43abe23bb1ec9723d553e42cfecd18e0830dab29236',
-    'native/loader_gui/assets/inevitable-wordmark.png': 'ebdbc43747aed6efc27af3767261e0c7479865cfa06e5211ed86cad6904746e0',
-    'native/loader_gui/launcher_preferences.h': '17fb42b61c5fd9ba57bb1593f7de0c43b53b686d98e42754c27072f7ae8e4273',
-    'native/loader_gui/launcher_layout.h': '9ea586079ce440bee3fe984540adcd18cfebf5db12168221de3a8900ef281ed7',
-    'native/tests/launcher_layout_test.cpp': 'b799492418dec8118d2b2eb67483dd149ac9f35554410516385d24461e5715c6',
-    'native/tests/launcher_render_test.cpp': '67f85d09c2e15e0894511a6482328c33af027fc570e58659649e7044af5fcb09',
 }
 NATIVE_ADDITIONS = {
+    'native/loader_gui/launcher_preferences.h',
     'native/brand_version.h.in',
     'native/client_data_path.h',
     'native/inevitable.ico',
@@ -542,12 +535,6 @@ NATIVE_ADDITIONS = {
     'native/tests/locked_resource_file_test.cpp',
     'native/tests/materializer_fixture.rc',
     'native/tests/safe_file_materialization_test.cpp',
-    'native/loader_gui/assets/eclipse-background.jpg',
-    'native/loader_gui/assets/inevitable-wordmark.png',
-    'native/loader_gui/launcher_preferences.h',
-    'native/loader_gui/launcher_layout.h',
-    'native/tests/launcher_layout_test.cpp',
-    'native/tests/launcher_render_test.cpp',
 }
 APPROVED_RESOURCES = {
     'src/main/resources/META-INF/inevitable-version.properties': '0b18bfe6233ecc75ee56c427950754509cb0827c2b810b893b08c75c5dd26eac',

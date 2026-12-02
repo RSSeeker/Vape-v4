@@ -7,12 +7,6 @@ on:
       - 'arena/**'
   pull_request:
   workflow_dispatch:
-    inputs:
-      inspect_launcher:
-        description: 'Emit a compact production start-page preview in job annotations for visual QA'
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -267,46 +261,6 @@ jobs:
       - name: Run native tests
         shell: pwsh
         run: ctest --test-dir build/native -C Release --output-on-failure
-
-      # The normal artifact contains full-resolution PNGs. On an explicit manual
-      # run or a [launcher-preview] push, expose a synthetic-process JPEG through
-      # the checks API for environments that cannot reach artifact storage.
-      - name: Emit launcher preview for manual inspection
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.inspect_launcher) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[launcher-preview]')) }}
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          $image = [System.Drawing.Image]::FromFile((Resolve-Path 'build/native/launcher-start-processes.png').Path)
-          $stream = [System.IO.MemoryStream]::new()
-          $parameters = [System.Drawing.Imaging.EncoderParameters]::new(1)
-          try {
-            $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' } | Select-Object -First 1
-            if ($null -eq $codec) { throw 'JPEG encoder not available' }
-            $parameters.Param[0] = [System.Drawing.Imaging.EncoderParameter]::new([System.Drawing.Imaging.Encoder]::Quality, [long]30)
-            $image.Save($stream, $codec, $parameters)
-            $data = [Convert]::ToBase64String($stream.ToArray())
-            # Check annotations truncate individual messages at 4096 chars.
-            $chunkSize = 4000
-            $total = [int][Math]::Ceiling($data.Length / $chunkSize)
-            if ($total -lt 1 -or $total -gt 10) { throw "Unexpected preview size: $($data.Length) characters" }
-            for ($i = 0; $i -lt $total; ++$i) {
-              $offset = $i * $chunkSize
-              $length = [Math]::Min($chunkSize, $data.Length - $offset)
-              Write-Output "::notice title=LauncherPreview-$($i + 1)-of-$($total)::$($data.Substring($offset, $length))"
-            }
-          } finally {
-            $parameters.Dispose()
-            $stream.Dispose()
-            $image.Dispose()
-          }
-
-      - name: Upload rendered launcher start-page previews
-        uses: actions/upload-artifact@v4
-        with:
-          name: launcher-start-page-previews
-          path: build/native/launcher-start-*.png
-          if-no-files-found: error
-          retention-days: 14
 
       # Rebuild the exact upstream tag's source using the same build script,
       # dependencies and toolchain as the English payload, so class-byte
