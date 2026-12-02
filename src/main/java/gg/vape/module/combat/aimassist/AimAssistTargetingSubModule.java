@@ -28,7 +28,6 @@ extends SubModule<AimAssist> {
     private float airFactor;
     private boolean predictionInitialized;
     private static final float SNAP_ENTER_THRESHOLD = 5.0f;
-    private static final long MIN_SAMPLE_NANOS = 8333334L;
     private long lastFrameNanos;
     private long lastRenderNanos;
     private double lastGroundEyeY;
@@ -64,13 +63,11 @@ extends SubModule<AimAssist> {
     private double predictedX;
     private float lastPlayerYaw;
     private float yawFlickTicks;
-    private int targetSwitchTicks;
     private float pitchAccel;
     private boolean pitchSnapped;
     private float lastTargetYaw;
     private float yawVelocity;
     private final Random random = new Random();
-    private boolean workerStarted;
     private double aimY;
     private float lastPitchDiff;
     private boolean initialized;
@@ -119,17 +116,12 @@ extends SubModule<AimAssist> {
             return;
         }
         long nowNanos = System.nanoTime();
-        // The worker wakes roughly every millisecond. Integrating a minimum
-        // 1/120 s on every wake exaggerates movement; sample at most 120 Hz.
-        if (this.initialized && !RotationMath.isSampleDue(nowNanos, this.lastFrameNanos, MIN_SAMPLE_NANOS)) {
-            return;
-        }
         float deltaTime;
         if (!this.initialized || this.lastFrameNanos == 0L || nowNanos < this.lastFrameNanos) {
             deltaTime = 0.016666668f;
         } else {
             deltaTime = (float)(nowNanos - this.lastFrameNanos) / 1.0E9f;
-            deltaTime = Math.max(0.008333334f, Math.min(0.05f, deltaTime));
+            deltaTime = Math.max(0.000001f, Math.min(0.05f, deltaTime));
         }
         this.lastFrameNanos = nowNanos;
 
@@ -503,10 +495,6 @@ extends SubModule<AimAssist> {
     public synchronized void onEnable() {
         this.reset();
         this.lastRenderNanos = System.nanoTime();
-        if (!this.workerStarted) {
-            this.workerStarted = true;
-            new AimAssistWorkerThread(this).start();
-        }
     }
 
     private static float lerp(float factor, float start, float end) {
@@ -533,27 +521,15 @@ extends SubModule<AimAssist> {
             this.reset();
             return;
         }
-        if (this.target != null && (RotationUtil.C(this.target) || (double)Minecraft.thePlayer().getDistanceToEntity(this.target) > (Double)aimAssist.getDistance().getValue())) {
+        if (this.target != null && !aimAssist.isValidTarget(this.target)) {
             this.reset();
             this.target = null;
         }
-        if (aimAssist.getRequireMouseDown().getEffectiveValue().booleanValue() && gg.vape.config.ClientSettings.isAttackButtonDown() && this.target == null || !aimAssist.getRequireMouseDown().getEffectiveValue().booleanValue()) {
+        if (this.target == null || !aimAssist.getRequireMouseDown().getEffectiveValue()) {
             EntityLivingBase candidateTarget = aimAssist.findBestTarget();
-            if (!aimAssist.getRequireMouseDown().getEffectiveValue().booleanValue()) {
-                ++this.targetSwitchTicks;
-                if (this.targetSwitchTicks > 700 || this.target == null) {
-                    if (this.target == null || !this.target.equals(candidateTarget)) {
-                        this.reset();
-                    }
-                    this.target = candidateTarget;
-                    this.targetSwitchTicks = 0;
-                }
-            } else {
-                if (this.target == null || !this.target.equals(candidateTarget)) {
-                    this.reset();
-                }
-                this.target = candidateTarget;
-            }
+            if (this.target == null || candidateTarget == null
+                    || this.target.getObject() != candidateTarget.getObject()) this.reset();
+            this.target = candidateTarget;
         }
         if (Minecraft.theWorld().getObject() == null) {
             return;
@@ -619,9 +595,8 @@ extends SubModule<AimAssist> {
         long now = System.nanoTime();
         boolean staleFrame = RotationMath.isStaleFrame(now, this.lastRenderNanos);
         this.lastRenderNanos = now;
-        // Do not wait for the worker's first scheduled iteration to acquire a
-        // newly eligible target. Its subsequent samples remain rate-limited.
-        if (!staleFrame && this.target == null && !eventPreRenderTick.getWorld().isNull()
+        // Select and integrate on the render thread, without worker scheduling lag.
+        if (!staleFrame && !eventPreRenderTick.getWorld().isNull()
                 && Minecraft.currentScreen().isNull() && ClientSettings.INSTANCE.inputEnabled) {
             this.runTargetLoop();
         }

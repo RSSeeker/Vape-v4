@@ -82,6 +82,14 @@ public final class CombatModuleTest {
     private static void testTriggerTracking() throws Exception {
         reset();
         Triggerbot bot = new Triggerbot();
+        java.lang.reflect.Method readiness=Triggerbot.class.getDeclaredMethod("isAttackReady",float.class);
+        readiness.setAccessible(true);
+        AttackCooldownUtil.ready=false;
+        check(!((Boolean)readiness.invoke(bot,0f)), "recharge checking remains enabled by default");
+        bot.ignoreRecharge.value=true;
+        check((Boolean)readiness.invoke(bot,0f), "ignore recharge removes the automatic recharge wait");
+        bot.ignoreRecharge.value=false;
+
         ((RandomValue)field(Triggerbot.class, "mouseOverDelayValue").get(bot)).value = 100;
         EntityOtherPlayerMP target = player(7, false);
         AttackCooldownUtil.ready = false;

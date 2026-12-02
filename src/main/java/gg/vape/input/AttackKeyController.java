@@ -160,6 +160,8 @@ public class AttackKeyController {
             TrackedClick click = new TrackedClick(module, key.getObject(), key.getBoundInputHandle(), ahead, validAtConsumption);
             TRACKED_CLICKS.add(click);
             try {
+                // Remove vanilla's missed-swing input lockout, not weapon recharge.
+                Minecraft.r(0);
                 KeyBindingHelper.updateKeyBinding(key, true, true);
                 int after = key.V();
                 if (after != ahead + 1) {
@@ -335,6 +337,7 @@ public class AttackKeyController {
     }
 
     private static void pressAttackKeyNow() {
+        Minecraft.r(0);
         KeyBindingHelper.updateKeyBinding(Minecraft.a_w3_0_S().F(), true, true);
     }
 

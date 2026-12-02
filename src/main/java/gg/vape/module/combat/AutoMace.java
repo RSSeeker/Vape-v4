@@ -99,6 +99,8 @@ public class AutoMace extends Mod {
     public final BooleanValue silentAim;
     public final NumberValue aimRange;
     public final BooleanValue attack;
+    public final BooleanValue ignoreRecharge = BooleanValue.create(this, "Ignore recharge", false,
+            "Do not wait for weapon recharge. Early hits can deal reduced damage; server cooldowns still apply.");
     public final RandomValue extraDelay;
     public final BooleanValue autoUnequipElytra;
     public final BooleanValue reEquipElytra;
@@ -168,7 +170,7 @@ public class AutoMace extends Mod {
         this.allowedItems = LimitValue.create(this, "am-alloweditems", "Allowed Items",
                 LimitValue.ALLOW_LIST_COLOR, Arrays.asList(new ItemLimitData("swords")));
 
-        this.addValue(this.targetFilter, this.aim, this.silentAim, this.aimRange, this.attack, this.extraDelay,
+        this.addValue(this.targetFilter, this.aim, this.silentAim, this.aimRange, this.attack, this.ignoreRecharge, this.extraDelay,
                 this.autoUnequipElytra, this.reEquipElytra, this.smashOnly, this.maceSelection, this.maceType,
                 this.stunSlam, this.stunSlamChance, this.limitToItems, this.allowedItems);
         this.aim.addDependentValues(this.silentAim, this.aimRange);
@@ -459,11 +461,11 @@ public class AutoMace extends Mod {
         this.weaponSlot = this.maceSlot;
         this.stunClickRequiresOwner = true;
         AttackKeyController.releaseTrackedAttackKey();
+        this.stunSlamFollowupPending = false;
         if (!this.requestSyntheticAttack(true, this.stunSlamAutomatic)) {
             this.abortWeaponSwap(player);
             return;
         }
-        this.stunSlamFollowupPending = false;
         this.weaponSwapTicks = 0;
         this.maceSlot = -1;
         this.originalAttackTick = -1;
@@ -514,6 +516,7 @@ public class AutoMace extends Mod {
     }
 
     private boolean isAutoAttackReady(EntityPlayerSP player, EntityLivingBase target, float cooldownOffset) {
+        if (this.ignoreRecharge.getEffectiveValue()) return true;
         if (RotationUtil.u(player)
                 && (this.findBestMaceSlot(target, true) >= 0 || this.isHeldMaceReady(player, target))) {
             return true;

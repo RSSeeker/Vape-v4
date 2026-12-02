@@ -174,6 +174,12 @@ public final class RotationControllerTest {
         immediate.onPreRenderTick(new EventPreRenderTick());
         check(immediate.getTarget() == immediateParent.selected,
                 "Adaptive acquires on the first eligible render without waiting for its worker");
+        immediateParent.selected = new EntityLivingBase();
+        immediateParent.selected.x = 3;
+        immediateParent.selected.z = 4;
+        immediate.onPreRenderTick(new EventPreRenderTick());
+        check(immediate.getTarget() == immediateParent.selected,
+                "Adaptive continuous mode switches on the next render, not after 700 samples");
         immediate.onDisable();
         AimAssist parent = new AimAssist();
         parent.horizontalSpeed.value = 25.0;

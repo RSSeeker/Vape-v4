@@ -5,7 +5,6 @@ import gg.vape.config.ClientSettings;
 import gg.vape.mapping.MappedClasses;
 import gg.vape.module.Category;
 import gg.vape.module.Mod;
-import gg.vape.module.combat.aimassist.AimAssistKissSubModule;
 import gg.vape.module.combat.aimassist.AimAssistRotationSubModule;
 import gg.vape.module.combat.aimassist.AimAssistTargetingSubModule;
 import gg.vape.module.combat.aimassist.SimpleAimMath;
@@ -48,7 +47,6 @@ extends Mod {
     public final ModeOption yawMode;
     public final ModeOption threatMode;
     private final NumberValue horizontalSpeed;
-    private final AimAssistKissSubModule kissRotation = new AimAssistKissSubModule(this, "Kiss");
     private final AimAssistRotationSubModule simpleRotation = new AimAssistRotationSubModule(this, "Simple");
     private final LimitValue allowedItems;
     private final NumberValue maxAngle;
@@ -183,7 +181,7 @@ extends Mod {
     public AimAssist() {
         super("AimAssist", -327674, Category.COMBAT, "Smoothly aims to closest valid target");
         this.adaptiveTargeting = new AimAssistTargetingSubModule(this, "Adaptive");
-        this.mode = ModeValue.create((Object)this, "Mode", "Simple - Lightweight smooth aiming\nAdaptive - Advanced tracking with adaptive behavior\nKiss - KissClient AutoAim spring/smoothing controller", (ModeSelection)this.simpleRotation.getSelectionValue(), this.simpleRotation.getSelectionValue(), this.adaptiveTargeting.getSelectionValue(), this.kissRotation.getSelectionValue());
+        this.mode = ModeValue.create((Object)this, "Mode", "Simple - Lightweight smooth aiming\nAdaptive - Advanced tracking with adaptive behavior", (ModeSelection)this.simpleRotation.getSelectionValue(), this.simpleRotation.getSelectionValue(), this.adaptiveTargeting.getSelectionValue());
         this.targetFilter = EntityTargetFilterValue.createForModule(this);
         this.requireMouseDown = BooleanValue.create(this, "Require mouse down", true, "Only aim while mouse is down");
         this.aimVertically = BooleanValue.create(this, "Aim vertically", false, "Aims up and down as well");
@@ -215,8 +213,7 @@ extends Mod {
         this.addValue(this.mode, this.targetFilter, this.requireMouseDown, this.strafeIncrease, this.checkBlockBreak, this.breakBlocksWhitelist, this.blockBreakItems, this.aimVertically, this.verticalSpeed, this.horizontalSpeed, this.maxAngle, this.distance, this.limitToItems, this.allowedItems, this.targetArea, this.targetMode);
         this.horizontalSpeed.setMaximumFractionDigits(0);
 
-        // Kiss 模式自带 Range / FOV / Aim mode / Mouse down，父模块这些仅对 Simple/Adaptive 生效的设置
-        // 在 Kiss 下隐藏，避免出现「距离/最大角度/水平速度」等重复项。
+        // Both supported modes share the parent targeting controls.
         ModeOption simpleModeOption = (ModeOption)this.simpleRotation.getSelectionValue();
         ModeOption adaptiveModeOption = (ModeOption)this.adaptiveTargeting.getSelectionValue();
         gg.vape.value.Value<?, ?>[] parentOnly = new gg.vape.value.Value<?, ?>[]{
@@ -253,9 +250,6 @@ extends Mod {
         }
         if (this.adaptiveTargeting.isSelectedSubModule()) {
             return this.adaptiveTargeting.getTarget();
-        }
-        if (this.kissRotation.isSelectedSubModule()) {
-            return this.kissRotation.getTarget();
         }
         return null;
     }

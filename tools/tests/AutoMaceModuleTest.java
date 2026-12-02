@@ -153,12 +153,20 @@ public final class AutoMaceModuleTest {
         Minecraft.player.inventory.g(1);
         check(!attack(module).canceled && AttackKeyController.requests == 0,
                 "the held axe's original click is not replaced");
+        AttackKeyController.duringEvent = () -> {
+            try {
+                java.lang.reflect.Field phase=AutoMace.class.getDeclaredField("stunSlamFollowupPending");
+                phase.setAccessible(true);
+                check(!phase.getBoolean(module), "mace phase is published before an inline follow-up request");
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        };
         AttackClickContext.enter(); AttackClickContext.enterControllerAttack();
         try { module.onPostAttack(new EventPostAttack(target.getObject())); }
         finally { AttackClickContext.exitControllerAttack(); AttackClickContext.exit(); }
         check(AttackKeyController.requests == 1 && AttackKeyController.presses == 1
                 && Minecraft.player.inventory.v() == 2,
                 "a completed held-axe click immediately presses the mace follow-up");
+        AttackKeyController.duringEvent = null;
         tick(module);
         tick(module);
         tick(module);
@@ -539,12 +547,23 @@ public final class AutoMaceModuleTest {
         auto.onDisable();
     }
 
-    private static void testAutomaticStartupAndPhysicalDedup() {
+    private static void testAutomaticStartupAndPhysicalDedup() throws Exception {
         reset();
         AutoMace module = new AutoMace();
         module.attack.value = true;
         Minecraft.player.inventory.g(2);
-        hit(target(55, false));
+        EntityOtherPlayerMP rechargeTarget=target(55, false);
+        java.lang.reflect.Method readiness=AutoMace.class.getDeclaredMethod("isAutoAttackReady",EntityPlayerSP.class,EntityLivingBase.class,float.class);
+        readiness.setAccessible(true);
+        RotationUtil.smash=false;
+        AttackCooldownUtil.ready=false;
+        check(!((Boolean)readiness.invoke(module,Minecraft.player,rechargeTarget,0f)), "non-smash attacks respect recharge by default");
+        module.ignoreRecharge.value=true;
+        check((Boolean)readiness.invoke(module,Minecraft.player,rechargeTarget,0f), "AutoMace can explicitly skip recharge waiting");
+        module.ignoreRecharge.value=false;
+        RotationUtil.smash=true;
+        AttackCooldownUtil.ready=true;
+        hit(rechargeTarget);
         tick(module);
         check(AttackKeyController.requests == 1, "automatic attack starts on the first eligible tick at time zero");
         module.onDisable();
@@ -643,7 +662,7 @@ public final class AutoMaceModuleTest {
                 "a queued smash-only follow-up rechecks smash readiness at execution");
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         testStunSlamLifecycle();
         testHeldAxeSlam();
         testMissingAndRejectedAxe();

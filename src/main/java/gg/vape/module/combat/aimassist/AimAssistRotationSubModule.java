@@ -18,7 +18,6 @@ import org.jetbrains.annotations.Nullable;
 
 /** Simple target selection and bounded, time-scaled movement on the render thread. */
 public class AimAssistRotationSubModule extends SubModule<AimAssist> {
-    private static final long RETARGET_INTERVAL_NANOS = 700000000L;
     private final RotationMath.StepQuantizer yawQuantizer = new RotationMath.StepQuantizer();
     private final RotationMath.StepQuantizer pitchQuantizer = new RotationMath.StepQuantizer();
     private final RotationMath.TargetPredictor predictor = new RotationMath.TargetPredictor(2.0, 20.0, 0.2);
@@ -26,7 +25,6 @@ public class AimAssistRotationSubModule extends SubModule<AimAssist> {
     private Object trackingWorld;
     private Object trackingPlayer;
     private Object motionTarget;
-    private long lastRetargetNanos;
     private long lastRenderNanos;
     // Protected by this module's monitor, including compatibility and lifecycle calls.
     private boolean active;
@@ -44,7 +42,6 @@ public class AimAssistRotationSubModule extends SubModule<AimAssist> {
 
     private void clearTarget() {
         this.target = null;
-        this.lastRetargetNanos = 0L;
         this.resetRotationState();
     }
 
@@ -78,17 +75,13 @@ public class AimAssistRotationSubModule extends SubModule<AimAssist> {
         if (this.target != null && (this.target.isNull() || !aimAssist.isValidTarget(this.target))) {
             this.clearTarget();
         }
-        long now = System.nanoTime();
-        boolean requireMouse = aimAssist.getRequireMouseDown().getEffectiveValue();
-        boolean periodicRetarget = !requireMouse && (this.lastRetargetNanos == 0L
-                || now < this.lastRetargetNanos || now - this.lastRetargetNanos >= RETARGET_INTERVAL_NANOS);
-        if (this.target == null || periodicRetarget) {
+        // Re-evaluate on every render in continuous mode; keep held-click locks.
+        if (this.target == null || !aimAssist.getRequireMouseDown().getEffectiveValue()) {
             EntityLivingBase next = aimAssist.findBestTarget();
             if (this.target == null || next == null || this.target.getObject() != next.getObject()) {
                 this.resetRotationState();
             }
             this.target = next;
-            this.lastRetargetNanos = now;
         }
     }
 

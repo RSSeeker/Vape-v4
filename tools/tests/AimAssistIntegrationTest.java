@@ -77,6 +77,14 @@ public final class AimAssistIntegrationTest {
         float before=Minecraft.player.yaw;
         simple.onPreRenderTick(new EventPreRenderTick());
         check(Minecraft.player.yaw==before && simple.getTarget()==null, "default mouse-down setting stops tracking when released");
+        ((gg.vape.value.BooleanValue)field(AimAssist.class,"requireMouseDown").get(aim)).value=false;
+        Minecraft.player.yaw=0;
+        Minecraft.world.entities.clear();Minecraft.world.entities.add(east);
+        simple.onPreRenderTick(new EventPreRenderTick());
+        check(simple.getTarget().getObject()==east, "continuous mode acquires immediately");
+        Minecraft.world.entities.add(south);
+        simple.onPreRenderTick(new EventPreRenderTick());
+        check(simple.getTarget().getObject()==south, "continuous mode retargets next render without a 700 ms hold");
         simple.onDisable();
         System.out.println("AimAssist integration: " + checks + " headless parent/controller assertions passed");
     }

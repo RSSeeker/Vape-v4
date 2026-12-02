@@ -46,6 +46,8 @@ extends Mod {
     private final TimerUtil selectTimer;
     public final LimitValue allowedItems;
     private boolean graceActive = false;
+    public final BooleanValue ignoreRecharge = BooleanValue.create(this, "Ignore recharge", false,
+            "Do not wait for weapon recharge. Early hits can deal reduced damage; server cooldowns still apply.");
     private long mouseOverDelayMs = 0L;
     private volatile boolean mouseDown = false;
     private volatile int selectTargetId = -1;
@@ -231,6 +233,7 @@ extends Mod {
     }
 
     private boolean isAttackReady(float cooldownOffset) {
+        if (this.ignoreRecharge.getEffectiveValue()) return true;
         if (this.canBypassCooldown()) {
             return true;
         }
@@ -361,7 +364,7 @@ extends Mod {
         this.random = new Random();
         this.requireMouseDown.addDependentValues(this.ignoreActivationClick);
         this.limitToItems.addDependentValues(this.allowedItems);
-        this.addValue(this.targetFilter, this.extraDelay, this.mouseOverDelayValue, this.requireMouseDown, this.ignoreActivationClick, this.airCrits, this.shieldCheck, this.selectFirstHit, this.targetMissChance, this.earlyHitChance, this.limitToItems, this.allowedItems);
+        this.addValue(this.targetFilter, this.ignoreRecharge, this.extraDelay, this.mouseOverDelayValue, this.requireMouseDown, this.ignoreActivationClick, this.airCrits, this.shieldCheck, this.selectFirstHit, this.targetMissChance, this.earlyHitChance, this.limitToItems, this.allowedItems);
     }
 
     private boolean isSelectFirstHitSatisfied() {
