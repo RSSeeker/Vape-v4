@@ -75,7 +75,7 @@ These controls are implemented and covered by headless tests, but have not yet b
 
 **BaseFinder and Simple AimAssist**
 
-- BaseFinder ranks clusters of storage, spawners and utility block entities in **already loaded client chunks**. Its “Potential” score is a heuristic, not a percentage or proof of a base. One-spawner/two-chest dungeons are discounted; category counts are capped and a `+` denotes the cap. Range, 3D grouping radius, minimum score, label limit, boxes, coordinates and distance are adjustable. Optional unverified mismatch markers and aggregate diagnostics are off by default; see the [diagnostic guide](docs/base-finder-diagnostics.md) for limitations and privacy. Unloaded or server-hidden data cannot be found.
+- BaseFinder ranks clusters of storage, spawners and utility block entities in **already loaded client chunks**. Its “Potential” score is a heuristic, not a percentage or proof of a base. One-spawner/two-chest dungeons are discounted; category counts are capped and a `+` denotes the cap. Range, 3D grouping radius, minimum score, label limit, boxes, coordinates and distance are adjustable. Loaded-snapshot mismatch markers and aggregate diagnostics are off by default. On 26.2 only, experimental **Packet hints** are on by default and separately mark certain received packet/state mismatches as **unverified**, without affecting scores. They are not a terrain bypass and can be stale or fabricated. See the [diagnostic guide](docs/base-finder-diagnostics.md) for activation, limitations and privacy. Unloaded or server-withheld data cannot be found.
 - Simple AimAssist uses time-scaled, sensitivity-quantized movement toward the target hitbox, with optional vertical aim and the existing mouse-down and target filters.
 - Freelook appears under Visual and retains its existing HUD/profile identity. Its own Hold/Toggle setting controls the bound camera; opening a GUI, changing worlds or disabling the module releases it. Freecam takes precedence when enabled. Camera/input hooks have headless tests but have not been validated in live Minecraft or OpenGL.
 - BaseFinder and AimAssist likewise have headless tests but have not been validated in live Minecraft or on Donut SMP.
@@ -90,8 +90,8 @@ These controls are implemented and covered by headless tests, but have not yet b
 
 **GUI loader**
 
-- Integrated VapeLoader GUI (GDI+ self-drawn, English by default): process selection / injection progress / load complete
-- Removed the login page and cache prompt: it starts straight to process selection and injection, generating a token locally
+- Remade GDI+ start page with the supplied Inevitable wordmark and lunar artwork, process selection, refresh, and a visible auto-inject switch. The process list supports paging, the mouse wheel, Tab, arrow keys and F5; injection progress and completion pages remain available.
+- Removed the login page and cache prompt: it starts straight to process selection and injection, generating a token locally. Auto-inject is on by default unless the saved preference says otherwise, and watches for a game started after it is armed. For a 26.2 manual test, turn it off, enter a world, then select the already-running game.
 - **Matching DLL support**: an adjacent DLL is accepted only if it matches the embedded resource; otherwise the embedded DLL is extracted without overwriting existing recovery files
 - Window title "InevitableClient V1", icon consistent with the product
 - All dropped files are kept inside the hidden `.inevitable` directory next to the exe (extracted DLL/JAR, logs, config, service data, texture cache)

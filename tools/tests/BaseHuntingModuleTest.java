@@ -504,11 +504,114 @@ public final class BaseHuntingModuleTest {
                 "utility mismatches are counted but only storage or spawner suspects get labels");
         finder.onDisable();
     }
+    private static void testPacketHints(EventRender3D event) throws Exception {
+        Minecraft.world=new WorldClient(); Minecraft.player=new EntityPlayerSP(); Minecraft.player.y=-40;
+        WorldClient world=Minecraft.world;
+        world.put(1,-40,1,"deepslate"); world.put(2,-40,1,"spawner");
+        BaseFinder finder=new BaseFinder(); finder.onEnable();
+        flag(finder,"showCoordinates",false); flag(finder,"showDistance",false);
+        resetState(); RenderUtil.reset();
+        finder.onTick(new gg.vape.event.impl.EventPreTick()); // activate before the first 3D render
+        net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData packet =
+                new net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData()
+                    .add(1,-40,1,net.minecraft.world.level.block.entity.BlockEntityTypes.CHEST)
+                    .add(2,-40,1,net.minecraft.world.level.block.entity.BlockEntityTypes.MOB_SPAWNER);
+        gg.vape.module.render.packet.PacketEvidenceCapture.onChunk(world,0,0,packet);
+        check(gg.vape.module.render.packet.PacketEvidenceCapture.snapshot(world).size()==2,
+                "a client tick enables capture even before a 3D render");
+        expire(finder); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.size()==1 && RenderUtil.labels.get(0).equals("Unverified packet storage mismatch"),
+                "packet/state mismatch is shown separately; matching packet data is not a suspect or score");
+        check(RenderUtil.boxes.size()==1 && RenderUtil.boxes.get(0).U.equals(new Color(190,105,255,150)),
+                "packet hint uses unverified marker color");
+        checkState("packet hint");
+        world.failSnapshot=true; expire(finder); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.size()==1 && RenderUtil.labels.get(0).startsWith("Unverified packet"),
+                "packet hints survive an unavailable loaded-entity snapshot");
+        world.failSnapshot=false;
+        world.put(1,-40,1,"chest"); expire(finder); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.isEmpty(),"a later matching block state clears the hint");
+        world.put(1,-40,1,"deepslate"); world.unloaded.add("0,0");
+        expire(finder); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.isEmpty(),"packet hints never render in unloaded chunks");
+        world.unloaded.clear(); expire(finder); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.isEmpty(),"observed unload discards hints even if the chunk later returns");
+        flag(finder,"packetHints",false);
+        RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.isEmpty(),"turning packet hints off clears their capture");
+        flag(finder,"packetHints",true); expire(finder); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.isEmpty(),"enabling capture does not invent entries from older chunks");
+        gg.vape.module.render.packet.PacketEvidenceCapture.onChunk(world,0,0,packet);
+        flag(finder,"diagnostics",true); gg.vape.Vape.logs.clear(); expire(finder); expireLog(finder);
+        RenderUtil.reset(); finder.onRender3D(event);
+        String log=gg.vape.Vape.logs.get(0);
+        check(log.contains("packetWithinRange=2") && log.contains("packetMismatches=1")
+                && log.contains("packetVisible=1") && log.contains("packetChunks=1"),
+                "diagnostics separate received packet hints from loaded-entity results");
+        check(!log.contains("-40") && !log.contains("CompoundTag"), "packet diagnostics omit positions and NBT");
+        gg.vape.module.render.packet.PacketEvidenceCapture.onChunk(world,0,0,
+                new net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData());
+        expire(finder); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.isEmpty(),"a replacement packet removes the prior marker on refresh");
+        gg.vape.module.render.packet.PacketEvidenceCapture.onChunk(world,0,0,packet);
+        finder.onWorldChange(new gg.vape.event.impl.EventWorldChange(world,null));
+        check(gg.vape.module.render.packet.PacketEvidenceCapture.snapshot(world).isEmpty(),
+                "disconnect clears packet state even if there is no subsequent 3D render");
+        Minecraft.world=new WorldClient(); expire(finder); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.isEmpty(),"world change discards packet hints");
+        ForgeVersion.version=61; expire(finder); finder.onRender3D(event);
+        gg.vape.module.render.packet.PacketEvidenceCapture.onChunk(Minecraft.world,0,0,packet);
+        check(gg.vape.module.render.packet.PacketEvidenceCapture.snapshot(Minecraft.world).isEmpty(),
+                "packet observer is disabled on 1.21.11");
+        ForgeVersion.version=111; expire(finder); finder.onRender3D(event);
+        gg.vape.module.render.packet.PacketEvidenceCapture.onChunk(Minecraft.world,0,0,packet);
+        check(gg.vape.module.render.packet.PacketEvidenceCapture.snapshot(Minecraft.world).isEmpty(),
+                "packet observer is disabled on unverified future versions");
+        ForgeVersion.version=110;
+        finder.onDisable();
+        finder.onTick(new gg.vape.event.impl.EventPreTick());
+        gg.vape.module.render.packet.PacketEvidenceCapture.onChunk(Minecraft.world,0,0,packet);
+        check(gg.vape.module.render.packet.PacketEvidenceCapture.snapshot(Minecraft.world).isEmpty(),
+                "a late tick cannot reactivate capture after disable");
+    }
+    private static void testPacketHintPriorities(EventRender3D event) throws Exception {
+        Minecraft.world=new WorldClient(); Minecraft.player=new EntityPlayerSP(); Minecraft.player.y=64;
+        WorldClient world=Minecraft.world;
+        for (int x=0;x<4;++x) {
+            world.tiles.add(new TileObjects.Chest(x,64,0)); world.put(x,64,0,"chest");
+        }
+        world.tiles.add(new TileObjects.Chest(10,64,0)); world.put(10,64,0,"deepslate");
+        world.put(11,64,0,"deepslate"); world.put(12,64,0,"other:chest");
+        world.put(640,64,0,"deepslate");
+        BaseFinder finder=new BaseFinder(); finder.onEnable(); finder.onTick(new gg.vape.event.impl.EventPreTick());
+        flag(finder,"showCoordinates",false); flag(finder,"showDistance",false); flag(finder,"showMismatches",true);
+        net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData packet =
+                new net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData()
+                    .add(10,64,0,net.minecraft.world.level.block.entity.BlockEntityTypes.CHEST)
+                    .add(10,64,0,net.minecraft.world.level.block.entity.BlockEntityTypes.CHEST)
+                    .add(11,64,0,net.minecraft.world.level.block.entity.BlockEntityTypes.MOB_SPAWNER)
+                    .add(12,64,0,net.minecraft.world.level.block.entity.BlockEntityTypes.CHEST)
+                    .add(13,64,0,net.minecraft.world.level.block.entity.BlockEntityTypes.BARREL);
+        gg.vape.module.render.packet.PacketEvidenceCapture.onChunk(world,0,0,packet);
+        gg.vape.module.render.packet.PacketEvidenceCapture.onChunk(world,40,0,
+                new net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData()
+                    .add(640,64,0,net.minecraft.world.level.block.entity.BlockEntityTypes.CHEST));
+        resetState(); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.size()==3 && RenderUtil.labels.get(0).startsWith("Potential 8")
+                && RenderUtil.labels.get(1).equals("Unverified storage mismatch")
+                && RenderUtil.labels.get(2).equals("Unverified packet spawner mismatch"),
+                "ranked evidence precedes mismatches, duplicates collapse, and modded/unknown/out-of-range states are skipped");
+        number(finder,"maxLabels",1); RenderUtil.reset(); finder.onRender3D(event);
+        check(RenderUtil.labels.size()==1 && RenderUtil.labels.get(0).startsWith("Potential"),
+                "normal scores and packet hints share the label limit with normal results first");
+        finder.onDisable();
+    }
     public static void main(String[] args) throws Exception {
         for (String name : Arrays.asList("chest","trapped_chest","barrel","blast_furnace","smoker","spawner","hopper","stone","deepslate","other:chest")) Block.registry.put(name,new Object());
         testClusters(); testEvidenceScoring(); testLoadedSnapshots();
         EventRender3D event=new EventRender3D();
-        testStorage(event); testSpawners(event); testBaseFinder(event); testMismatchDiagnostics(event); testStateClassification(event);
+        testStorage(event); testSpawners(event); testBaseFinder(event); testMismatchDiagnostics(event);
+        testStateClassification(event); testPacketHints(event); testPacketHintPriorities(event);
         System.out.println("Base hunting modules: " + checks + " headless integration assertions passed");
     }
 }

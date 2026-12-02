@@ -39,6 +39,9 @@ extends MappingTaskSet {
         if (ForgeVersion.MC_26_2.d()) {
             JavassistMappingTask.p(EventRender2DHudCallback.class);
             JavassistMappingTask.p(EventRender2DGuiCallback.class);
+            // The callback's package must not be render.basefinder: on Windows
+            // Javassist can resolve that package to the sibling BaseFinder.class.
+            JavassistMappingTask.p(gg.vape.module.render.packet.PacketEvidenceCapture.class);
         }
         if (ForgeVersion.MC_1_20_6.d()) {
             JavassistMappingTask.p(EventChatMessageRender.class);
@@ -77,6 +80,7 @@ extends MappingTaskSet {
             }
             if (ForgeVersion.c() == ForgeVersion.MC_26_2.i()) {
                 FreecamSodiumMappingTask.register(this.D, MappedClasses.lt);
+                PacketEvidenceMappingTask.register(this.D, MappedClasses.F1, MappedClasses.Z);
             }
         }
         this.D.add(new PlayerTickEventMappingTask());

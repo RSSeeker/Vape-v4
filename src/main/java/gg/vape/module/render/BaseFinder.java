@@ -2,7 +2,9 @@ package gg.vape.module.render;
 
 import gg.vape.Vape;
 import gg.vape.event.EventHandler;
+import gg.vape.event.impl.EventPreTick;
 import gg.vape.event.impl.EventRender3D;
+import gg.vape.event.impl.EventWorldChange;
 import gg.vape.mapping.MappedClasses;
 import gg.vape.module.Category;
 import gg.vape.module.Mod;
@@ -10,6 +12,7 @@ import gg.vape.module.render.basefinder.BaseEvidenceScorer;
 import gg.vape.module.render.basefinder.BaseEvidenceScorer.Evidence;
 import gg.vape.module.render.basefinder.BaseEvidenceScorer.Kind;
 import gg.vape.module.render.basefinder.BaseEvidenceScorer.Potential;
+import gg.vape.module.render.packet.PacketEvidenceCapture;
 import gg.vape.module.render.camera.FreecamTerrainHooks;
 import gg.vape.utils.RotationUtil;
 import gg.vape.utils.datas.HSBData;
@@ -48,23 +51,24 @@ public class BaseFinder extends Mod {
     private static final Color LABEL_BACKGROUND = new Color(20, 20, 20, 160);
     private static final Color SUSPECT_COLOR = new Color(190, 105, 255, 150);
     private final NumberValue range, clusterRadius, minimumScore, maxLabels;
-    private final BooleanValue showCoordinates, showDistance, showBoxes, showMismatches, diagnostics;
+    private final BooleanValue showCoordinates, showDistance, showBoxes, showMismatches, packetHints, diagnostics;
     private final ColorValue markerColor;
     private Object cachedWorld, cachedPlayer;
     private long scannedAt, lastDiagnosticAt;
     private double scanX, scanY, scanZ;
     private int cachedRange, cachedRadius, cachedMinimum, cachedLimit;
-    private boolean cachedMismatches;
+    private boolean cachedMismatches, cachedPacketHints, lifecycleEnabled;
     private List<Potential> cached = Collections.emptyList();
     private List<Evidence> suspected = Collections.emptyList();
+    private List<Evidence> packetSuspected = Collections.emptyList();
     private ScanStats stats = new ScanStats();
 
     private static final class ScanStats {
         private boolean available;
         private int slots = -1, loadedChunks = -1, unreadableChunks;
         private int blockEntities, withinRange, badEntities, unknownState, otherState, fallback;
-        private int mismatches, indicators;
-        private String failure;
+        private int mismatches, indicators, packetWithinRange, packetMismatches;
+        private String failure, packetFailure;
     }
 
     public BaseFinder() {
@@ -82,13 +86,15 @@ public class BaseFinder extends Mod {
         this.showBoxes = BooleanValue.create(this, "Show boxes", true);
         this.showMismatches = BooleanValue.create(this, "Show unverified mismatches", false,
                 "Show separate, unverified block-entity/state mismatches; stale data can look identical");
+        this.packetHints = BooleanValue.create(this, "Packet hints (26.2)", true,
+                "Show unverified packet/state mismatches from newly received chunks. This cannot recover withheld data.");
         this.diagnostics = BooleanValue.create(this, "Diagnostics", false,
                 "Log aggregate loaded-chunk, scan and Freecam culling counts; no coordinates or player identifiers");
         this.markerColor = ColorValue.create(this, "Marker color", new Color(255, 195, 65, 130));
         this.showBoxes.addDependentValues(this.markerColor);
         this.addValue(this.range, this.clusterRadius, this.minimumScore, this.maxLabels,
                 this.showCoordinates, this.showDistance, this.showBoxes, this.markerColor,
-                this.showMismatches, this.diagnostics);
+                this.showMismatches, this.packetHints, this.diagnostics);
     }
 
     private static int value(NumberValue value, int fallback, int minimum, int maximum) {
@@ -97,17 +103,45 @@ public class BaseFinder extends Mod {
         return (int)Math.max(minimum, Math.min(maximum, number));
     }
 
-    private void clear() {
+    private boolean packetHintsEnabled() {
+        // The visitor and listener shapes below are specific to 26.2. Do not
+        // start capture on earlier versions or future, unverified versions.
+        return ForgeVersion.c() == ForgeVersion.MC_26_2.i() && this.packetHints.getEffectiveValue();
+    }
+
+    private synchronized void clear() {
         this.cachedWorld = this.cachedPlayer = null;
         this.scannedAt = this.lastDiagnosticAt = 0L;
         this.cached = Collections.emptyList();
         this.suspected = Collections.emptyList();
+        this.packetSuspected = Collections.emptyList();
         this.stats = new ScanStats();
         FreecamTerrainHooks.setDiagnosticsEnabled(false);
+        PacketEvidenceCapture.setActive(null, false);
     }
 
-    @Override public void onEnable() { this.clear(); }
-    @Override public void onDisable() { this.clear(); }
+    @Override public synchronized void onEnable() { this.clear(); this.lifecycleEnabled = true; }
+    @Override public synchronized void onDisable() { this.lifecycleEnabled = false; this.clear(); }
+
+    @EventHandler public synchronized void onWorldChange(EventWorldChange event) {
+        if (!this.lifecycleEnabled) return;
+        // Disconnect and dimension changes also clear evidence when no 3D
+        // render happens in between. Do not retain the previous world's cache.
+        this.clear();
+        WorldClient world = event.getNewWorld();
+        if (world != null && !world.isNull()) {
+            PacketEvidenceCapture.setActive(world.getObject(), this.packetHintsEnabled());
+        }
+    }
+
+    @EventHandler public synchronized void onTick(EventPreTick event) {
+        if (!this.lifecycleEnabled) return;
+        // Start as early as a client tick allows, including while a GUI covers
+        // the world, and apply a changed toggle without waiting for rendering.
+        WorldClient world = event.getWorld();
+        PacketEvidenceCapture.setActive(world == null || world.isNull() ? null : world.getObject(),
+                this.packetHintsEnabled());
+    }
 
     private static String vanillaKey(String name) {
         if (name == null) return null;
@@ -239,24 +273,73 @@ public class BaseFinder extends Mod {
         return evidence;
     }
 
+    /** Compare only the known vanilla type with an exact vanilla block key. */
+    private static boolean packetTypeMatches(PacketEvidenceCapture.Type type, String key) {
+        switch (type) {
+            case CHEST: return key.equals("chest");
+            case TRAPPED_CHEST: return key.equals("trapped_chest");
+            case BARREL: return key.equals("barrel");
+            case SHULKER_BOX: return key.equals("shulker_box") || key.endsWith("_shulker_box");
+            case SPAWNER: return key.equals("spawner");
+            default: return true;
+        }
+    }
+
+    private static List<Evidence> collectPacketHints(WorldClient world, EntityPlayerSP player, int range,
+                                                      int limit, ScanStats stats) {
+        List<Evidence> result = new ArrayList<Evidence>();
+        Map<Object, String> byBlock = new IdentityHashMap<Object, String>();
+        double x = player.z(), y = player.N(), z = player.h(), maxSquared = (double)range * range;
+        for (PacketEvidenceCapture.Entry entry : PacketEvidenceCapture.snapshot(world.getObject())) {
+            double dx = entry.x + 0.5 - x, dy = entry.y + 0.5 - y, dz = entry.z + 0.5 - z;
+            if (dx * dx + dy * dy + dz * dz > maxSquared) continue;
+            ++stats.packetWithinRange;
+            try {
+                if (!world.j$src$Z$11aji0a(BlockPos.create(entry.x, entry.y, entry.z))) {
+                    PacketEvidenceCapture.discardChunk(world.getObject(), entry.x >> 4, entry.z >> 4);
+                    continue;
+                }
+                Block block = world.getBlockByPos(entry.x, entry.y, entry.z);
+                if (block == null || !block.isNotNull()) continue;
+                Object object = block.getObject();
+                String name = byBlock.get(object);
+                if (!byBlock.containsKey(object)) {
+                    name = block.U();
+                    byBlock.put(object, name);
+                }
+                String key = vanillaKey(name);
+                if (key == null || packetTypeMatches(entry.type, key)) continue;
+                ++stats.packetMismatches;
+                Kind kind = entry.type == PacketEvidenceCapture.Type.SPAWNER ? Kind.SPAWNER : Kind.STORAGE;
+                addSuspect(result, new Evidence(entry.x, entry.y, entry.z, kind), limit, x, y, z);
+            } catch (Exception ignored) {
+                // Missing state/mapping is unknown, not a mismatch.
+            }
+        }
+        return result;
+    }
+
     private void refresh(WorldClient world, EntityPlayerSP player) {
         int currentRange = value(this.range, 512, 16, 1024);
         int radius = value(this.clusterRadius, 16, 4, 32);
         int minimum = value(this.minimumScore, 8, 1, 32);
         int limit = value(this.maxLabels, 12, 1, 30);
         boolean showSuspects = this.showMismatches.getEffectiveValue();
+        boolean showPacketHints = this.packetHintsEnabled();
         long now = System.nanoTime();
         double x = player.z(), y = player.N(), z = player.h();
         double dx = x - this.scanX, dy = y - this.scanY, dz = z - this.scanZ;
         if (this.cachedWorld == world.getObject() && this.cachedPlayer == player.getObject()
                 && this.cachedRange == currentRange && this.cachedRadius == radius
                 && this.cachedMinimum == minimum && this.cachedLimit == limit && this.cachedMismatches == showSuspects
+                && this.cachedPacketHints == showPacketHints
                 && now >= this.scannedAt && now - this.scannedAt < REFRESH_NANOS
                 && dx * dx + dy * dy + dz * dz < 16.0) return;
         this.cachedWorld = world.getObject();
         this.cachedPlayer = player.getObject();
         this.cachedRange = currentRange; this.cachedRadius = radius;
         this.cachedMinimum = minimum; this.cachedLimit = limit; this.cachedMismatches = showSuspects;
+        this.cachedPacketHints = showPacketHints;
         this.scanX = x; this.scanY = y; this.scanZ = z; this.scannedAt = now;
         ScanStats next = new ScanStats();
         List<Evidence> suspects = new ArrayList<Evidence>();
@@ -273,6 +356,14 @@ public class BaseFinder extends Mod {
             this.cached = Collections.emptyList();
             this.suspected = Collections.emptyList();
             next.failure = failure.getClass().getSimpleName();
+        }
+        try {
+            // Packet hints remain useful even if the loaded-entity snapshot is unavailable.
+            this.packetSuspected = showPacketHints
+                    ? collectPacketHints(world, player, currentRange, limit, next) : Collections.emptyList();
+        } catch (Exception failure) {
+            this.packetSuspected = Collections.emptyList();
+            next.packetFailure = failure.getClass().getSimpleName();
         }
         this.stats = next;
     }
@@ -302,7 +393,7 @@ public class BaseFinder extends Mod {
         }
     }
 
-    private void logDiagnostics(WorldClient world, EntityPlayerSP player, int visible, int visibleSuspects) {
+    private void logDiagnostics(WorldClient world, EntityPlayerSP player, int visible, int visibleSuspects, int visiblePacketHints) {
         if (!this.diagnostics.getEffectiveValue()) { this.lastDiagnosticAt = 0L; return; }
         long now = System.nanoTime();
         if (this.lastDiagnosticAt != 0L && now >= this.lastDiagnosticAt
@@ -316,16 +407,22 @@ public class BaseFinder extends Mod {
                 + " unknownState=" + s.unknownState + " otherState=" + s.otherState + " fallback=" + s.fallback
                 + " typeMismatches=" + s.mismatches + " indicators=" + s.indicators
                 + " candidates=" + this.cached.size() + " visible=" + visible + " unverifiedVisible=" + visibleSuspects
+                + " packetWithinRange=" + s.packetWithinRange + " packetMismatches=" + s.packetMismatches
+                + " packetVisible=" + visiblePacketHints
                 + (s.failure == null ? "" : " scanError=" + s.failure)
-                + cameraSummary(world, player) + " " + FreecamTerrainHooks.diagnosticsSummary());
+                + (s.packetFailure == null ? "" : " packetScanError=" + s.packetFailure)
+                + cameraSummary(world, player) + " " + FreecamTerrainHooks.diagnosticsSummary()
+                + " " + PacketEvidenceCapture.diagnosticsSummary());
     }
 
     @EventHandler
-    public void onRender3D(EventRender3D event) {
+    public synchronized void onRender3D(EventRender3D event) {
+        if (!this.lifecycleEnabled) return;
         WorldClient world = event.getWorld();
         EntityPlayerSP player = event.getThePlayer();
         if (world == null || world.isNull() || player == null || player.isNull()) { this.clear(); return; }
         FreecamTerrainHooks.setDiagnosticsEnabled(this.diagnostics.getEffectiveValue());
+        PacketEvidenceCapture.setActive(world.getObject(), this.packetHintsEnabled());
         this.refresh(world, player);
         List<Potential> visible = new ArrayList<Potential>();
         for (Potential potential : this.cached) {
@@ -353,8 +450,33 @@ public class BaseFinder extends Mod {
                 }
             }
         }
-        this.logDiagnostics(world, player, visible.size(), visibleSuspects.size());
-        if (visible.isEmpty() && visibleSuspects.isEmpty()) return;
+        List<Evidence> visiblePacketHints = new ArrayList<Evidence>();
+        if (this.packetHintsEnabled()) {
+            for (Evidence evidence : this.packetSuspected) {
+                if (visible.size() + visibleSuspects.size() + visiblePacketHints.size() >= this.cachedLimit) break;
+                boolean duplicate = false;
+                for (Potential p : visible) {
+                    if (p.x == evidence.x && p.y == evidence.y && p.z == evidence.z) { duplicate = true; break; }
+                }
+                for (Evidence prior : visibleSuspects) {
+                    if (prior.x == evidence.x && prior.y == evidence.y && prior.z == evidence.z) { duplicate = true; break; }
+                }
+                if (duplicate) continue;
+                try {
+                    if (!world.j$src$Z$11aji0a(BlockPos.create(evidence.x, evidence.y, evidence.z))) {
+                        PacketEvidenceCapture.discardChunk(world.getObject(), evidence.x >> 4, evidence.z >> 4);
+                        this.scannedAt = 0L; // refresh even if it reloads before the next frame
+                        continue;
+                    }
+                    if (RotationUtil.p(player, evidence.x + 0.5, evidence.y + 0.5, evidence.z + 0.5) > this.cachedRange) continue;
+                    visiblePacketHints.add(evidence);
+                } catch (Exception ignored) {
+                    // Unloaded or unmapped chunks are not visible hints.
+                }
+            }
+        }
+        this.logDiagnostics(world, player, visible.size(), visibleSuspects.size(), visiblePacketHints.size());
+        if (visible.isEmpty() && visibleSuspects.isEmpty() && visiblePacketHints.isEmpty()) return;
         WorldOverlayGlState glState = WorldOverlayGlState.capture();
         boolean rendererStarted = false, textureStateSaved = false, labelAttempted = false;
         OpenGlBackendHolder.backend.pushMatrix();
@@ -378,6 +500,7 @@ public class BaseFinder extends Mod {
                 Color color = new Color(chosen.getRGB(), true);
                 for (Potential p : visible) RenderUtil.L(rx, ry, rz, new HSBData(p.x, p.y, p.z, -1, color));
                 for (Evidence e : visibleSuspects) RenderUtil.L(rx, ry, rz, new HSBData(e.x, e.y, e.z, -1, SUSPECT_COLOR));
+                for (Evidence e : visiblePacketHints) RenderUtil.L(rx, ry, rz, new HSBData(e.x, e.y, e.z, -1, SUSPECT_COLOR));
             }
             MatrixStack matrix = ForgeVersion.MC_1_16_5.d() ? MatrixStack.A() : null;
             for (Potential p : visible) {
@@ -399,6 +522,18 @@ public class BaseFinder extends Mod {
                 OpenGlBackendHolder.backend.setDepthMask(false);
                 double distance = RotationUtil.p(player, e.x + 0.5, e.y + 0.5, e.z + 0.5);
                 String label = "Unverified " + e.kind.name().toLowerCase(Locale.ROOT) + " mismatch";
+                if (this.showCoordinates.getEffectiveValue()) label += " (" + e.x + ", " + e.y + ", " + e.z + ")";
+                if (this.showDistance.getEffectiveValue()) label += " " + (int)distance + "m";
+                labelAttempted = true;
+                RenderUtil.U(label, e.x - rx + 0.5, e.y - ry - 1.0, e.z - rz + 0.5,
+                        1.0, distance, -1, LABEL_BACKGROUND, 1.4, matrix);
+            }
+            for (Evidence e : visiblePacketHints) {
+                OpenGlBackendHolder.backend.enableCapability(3042);
+                OpenGlBackendHolder.backend.disableCapability(2929);
+                OpenGlBackendHolder.backend.setDepthMask(false);
+                double distance = RotationUtil.p(player, e.x + 0.5, e.y + 0.5, e.z + 0.5);
+                String label = "Unverified packet " + e.kind.name().toLowerCase(Locale.ROOT) + " mismatch";
                 if (this.showCoordinates.getEffectiveValue()) label += " (" + e.x + ", " + e.y + ", " + e.z + ")";
                 if (this.showDistance.getEffectiveValue()) label += " " + (int)distance + "m";
                 labelAttempted = true;

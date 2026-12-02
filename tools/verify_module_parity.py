@@ -109,7 +109,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/event/impl/EventPreAttack.java': 'a8ff3c66dcde7927bf4c54e4b366eeeca3171d4c93c4545cea1925d22c28ef40',
     'gg/vape/mapping/AttackClickCallExprEditor.java': 'ab45199a6e0fe4c1ed265d6d0ced52b21928c0db0883759c63adb810d793fa47',
     'gg/vape/mapping/KeyBindingStateEventMappingTask.java': '522914ec964fe1c3c4c892e6e7d305b18736a75d0098f75ad4eaa9bf7fced471',
-    'gg/vape/mapping/PrimaryMappingTaskSet.java': '1b9320893cc3c14c7ca6353a46db584e9e987796bf3aaf9efa4e6d44ee534165',
+    'gg/vape/mapping/PrimaryMappingTaskSet.java': 'c85eef7f29e3d19a64a16a3e18074c96e4ccd2e5b30bdbacb975742b72dfd178',
     'gg/vape/module/combat/crystalaura/CrystalAuraTargetSubModule.java': 'ce5f92c07954b9fd61eb2499264b9dacfa555b78296b8fe8b52dabf6c61ce3e9',
     'gg/vape/module/combat/crystalaura/CrystalCycleDelay.java': '0c1df6950ec00809db23489f7f9287140ee875eea37606810f6590ada2e55716',
     'gg/vape/wrapper/impl/KeyBinding.java': 'a91a8f9ccc8a0cd7e1bc9d368bdbaf8f35f69d3eda40c2a8579b487cdcbff9d1',
@@ -136,7 +136,7 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/mapping/mappings/MMobSpawnerBaseLogic.java': 'c16a81086d68bb00db5f9103a34bb170e38154ab81a7120e95a7b6ad9cb41650',
     'gg/vape/wrapper/impl/MobSpawnerBaseLogic.java': 'd65d9da0eded4cfb738c5572dfe72562c81cf8009d4217cca4c5b5a5246b6e1f',
     'gg/vape/wrapper/impl/World.java': '971b8b61939fd6809d032f24ef33cd1a0f9f236a7293487e00b34b399cb113b6',
-    'gg/vape/module/render/BaseFinder.java': '68b98ab9bc99d8d2a923ea86e0766a9d2168d73d2a3a8676b2356d54b113574a',
+    'gg/vape/module/render/BaseFinder.java': '88eeacc56b3da2f03d97fbc48a0b025e9afcf45b2411f14a9b819cdb67c32453',
     'gg/vape/module/render/basefinder/BaseEvidenceScorer.java': 'bf53fc049ce053f137acee7fa0136cdf47cef2b640e679afa2a801d0546b02f5',
     'gg/vape/wrapper/impl/LoadedBlockEntitySnapshot.java': 'f0652df614d63ff4235fcb35b88fa49ec2cd27fbf0b77de1538c5820987385e3',
     'gg/vape/api/PublicProfilePartialJsonPayloadBuilder.java': 'a3857df41f87f6e2e82bc87563a44375fb897b65c8d6b42455d9ddcc8438a2ea',
@@ -327,6 +327,8 @@ APPROVED_ENHANCEMENTS = {
     'gg/vape/value/Value.java': 'f0769af26c0f0203c7d2dea071f19b5d4963223c65e0ee491586006eaeef5ef8',
     'gg/vape/value/ValueCondition.java': '957f1b4ddc83495b2ba0671d2ee014b625674c10608e2097f982345ff1b307df',
     'gg/vape/value/ValueSnapshot.java': '3c9214fbfdcb64a7db21c7f6c9a5d75000af4c6d97edd50ddd1342e965a58bb8',
+    'gg/vape/mapping/PacketEvidenceMappingTask.java': '7b328c9883da2b5fea214590f9f1cc41156bbd16b76b94b5b03f8edfe0b211b3',
+    'gg/vape/module/render/packet/PacketEvidenceCapture.java': 'ae3c395390efd3e5edbea4e77d69f0357c46611c7af71bf8b864a1e8111e1ca9',
 }
 JAVA_ADDITIONS = {
     'gg/vape/mapping/FreecamSodiumMappingTask.java',
@@ -374,6 +376,8 @@ JAVA_ADDITIONS = {
     'gg/vape/utils/render/BlurCaptureGeometry.java',
     'gg/vape/utils/render/OverlayOpacity.java',
     'gg/vape/utils/render/WorldOverlayGlState.java',
+    'gg/vape/mapping/PacketEvidenceMappingTask.java',
+    'gg/vape/module/render/packet/PacketEvidenceCapture.java',
 }
 JAVA_ADDED_CLASSES = {
     'gg/vape/mapping/FreecamSodiumMappingTask.class',
@@ -458,6 +462,14 @@ JAVA_ADDED_CLASSES = {
     'gg/vape/utils/render/BlurCaptureGeometry.class',
     'gg/vape/utils/render/OverlayOpacity.class',
     'gg/vape/utils/render/WorldOverlayGlState.class',
+    'gg/vape/mapping/PacketEvidenceMappingTask.class',
+    'gg/vape/module/render/packet/PacketEvidenceCapture$1.class',
+    'gg/vape/module/render/packet/PacketEvidenceCapture$Adapter.class',
+    'gg/vape/module/render/packet/PacketEvidenceCapture$ChunkEntries.class',
+    'gg/vape/module/render/packet/PacketEvidenceCapture$Entry.class',
+    'gg/vape/module/render/packet/PacketEvidenceCapture$LimitReached.class',
+    'gg/vape/module/render/packet/PacketEvidenceCapture$Type.class',
+    'gg/vape/module/render/packet/PacketEvidenceCapture.class',
 }
 ENHANCED_MODULE_SOURCES = {
     name for name in APPROVED_ENHANCEMENTS
