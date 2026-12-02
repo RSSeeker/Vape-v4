@@ -269,10 +269,10 @@ jobs:
         run: ctest --test-dir build/native -C Release --output-on-failure
 
       # The normal artifact contains full-resolution PNGs. On an explicit manual
-      # run, expose a small synthetic-process JPEG through the checks API too,
-      # allowing visual QA in environments that cannot reach artifact storage.
+      # run or a [launcher-preview] push, expose a synthetic-process JPEG through
+      # the checks API for environments that cannot reach artifact storage.
       - name: Emit launcher preview for manual inspection
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.inspect_launcher }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.inspect_launcher) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[launcher-preview]')) }}
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing
