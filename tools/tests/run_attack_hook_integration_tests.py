@@ -69,7 +69,7 @@ STUBS['gg/vape/wrapper/impl/GameSettings.java'] = STUBS['gg/vape/wrapper/impl/Ga
     'public boolean isNotNull()', 'public KeyBinding F(){return Minecraft.KEY;}public boolean isNotNull()')
 STUBS['gg/vape/wrapper/impl/Minecraft.java'] = STUBS['gg/vape/wrapper/impl/Minecraft.java'].replace(
     'public static WorldClient theWorld()',
-    'public static KeyBinding KEY=new KeyBinding(null);public static GameSettings a_w3_0_S(){return settings;}public static boolean isOnGameThread(){return Thread.currentThread()==gameThread;}public static WorldClient theWorld()')
+    'public static int missTime;public static void r(int n){missTime=n;}public static KeyBinding KEY=new KeyBinding(null);public static GameSettings a_w3_0_S(){return settings;}public static boolean isOnGameThread(){return Thread.currentThread()==gameThread;}public static WorldClient theWorld()')
 for name, constructor in [('EventBedBreakerUpdate',''), ('EventPlayerUseItem','Object o'), ('EventWindowClick','Object o')]:
     STUBS['gg/vape/event/impl/'+name+'.java'] = 'package gg.vape.event.impl;public class %s extends StubEvent {public %s(%s){}}' % (name,name,constructor)
 
