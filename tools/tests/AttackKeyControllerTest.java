@@ -56,11 +56,11 @@ public final class AttackKeyControllerTest {
         AttackKeyController.requestValidatedSyntheticAttack(source, () -> false, pressed -> {});
         check(Minecraft.missTime == 10, "invalid requests do not change the missed-swing lockout");
         AttackKeyController.requestValidatedSyntheticAttack(source, () -> true, pressed -> {});
-        check(Minecraft.missTime == 0, "accepted automatic attacks clear the missed-swing lockout");
+        check(Minecraft.missTime == 10, "accepted automatic attacks preserve vanilla missed-swing timing");
         reset(true);
         Minecraft.missTime = 10;
         tracked(source);
-        check(Minecraft.missTime == 0, "swap-owned attacks clear the missed-swing lockout too");
+        check(Minecraft.missTime == 10, "swap-owned attacks preserve vanilla missed-swing timing");
 
         reset(false);
         AttackKeyController.requestValidatedSyntheticAttack(source, () -> true,

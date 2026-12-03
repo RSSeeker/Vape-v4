@@ -558,9 +558,6 @@ public final class AutoMaceModuleTest {
         RotationUtil.smash=false;
         AttackCooldownUtil.ready=false;
         check(!((Boolean)readiness.invoke(module,Minecraft.player,rechargeTarget,0f)), "non-smash attacks respect recharge by default");
-        module.ignoreRecharge.value=true;
-        check((Boolean)readiness.invoke(module,Minecraft.player,rechargeTarget,0f), "AutoMace can explicitly skip recharge waiting");
-        module.ignoreRecharge.value=false;
         RotationUtil.smash=true;
         AttackCooldownUtil.ready=true;
         hit(rechargeTarget);

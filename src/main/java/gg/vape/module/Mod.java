@@ -269,7 +269,32 @@ EventListener {
         this.toggle();
     }
 
+    /** Permanent build policy, applied to GUI, binds and profile restoration alike.
+     * This blocks combat/flagged automation, not every server-prohibited feature.
+     */
+    public final boolean isRestrictedForConservativeBuild() {
+        if (this.category == Category.COMBAT || this.isBlatantMod()) return true;
+        if (this instanceof SubModule) {
+            Object parent = ((SubModule)this).getParent();
+            return parent instanceof Mod && parent != this
+                    && ((Mod)parent).isRestrictedForConservativeBuild();
+        }
+        return false;
+    }
+
     public void setEnabled(boolean enabled, boolean bypassVisibilityCheck) {
+        if (enabled && this.isRestrictedForConservativeBuild()) {
+            // Do not let bypassVisibilityCheck or an old profile bypass policy.
+            // If already active, use the normal disable path to release claims,
+            // cancel queued actions, restore slots and unregister listeners.
+            if (Vape.INSTANCE.getNotificationManager() != null) {
+                Vape.INSTANCE.getNotificationManager().show("Automation blocked",
+                        "Combat and flagged automation are disabled in this build.",
+                        NotificationType.WARNING, 2500L);
+            }
+            if (!this.enabled) return;
+            enabled = false;
+        }
         boolean stateChanged = this.enabled != enabled;
         if (!bypassVisibilityCheck && !this.isVisible() && this.category != Category.NONE && enabled) {
             if (Vape.INSTANCE.getNotificationManager() != null) {

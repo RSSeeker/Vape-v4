@@ -58,11 +58,25 @@ public final class FreeLookInputProfileTest {
         Minecraft.markGameThread();
         FreeLookHudModule look = new FreeLookHudModule();
         Vape.INSTANCE.mods.top.add(look);
+        Mod combat = new Mod("Blocked combat", 0, gg.vape.module.Category.COMBAT);
+        combat.setEnabled(true);
+        check(!combat.isEnabled(), "combat GUI/bind activation is blocked");
+        combat.setEnabled(true, true);
+        check(!combat.isEnabled(), "profile visibility bypass cannot enable combat");
+        Mod flagged = new Mod("Flagged automation") {
+            @Override public boolean isBlatantMod() { return true; }
+        };
+        flagged.setEnabled(true, true);
+        check(!flagged.isEnabled(), "flagged movement/automation cannot enable");
+        check(!look.isRestrictedForConservativeBuild(), "local Freelook is not labeled combat automation");
         ProfilesManager profiles = Vape.INSTANCE.getProfilesManager();
         Profile hold = profile("Hold profile", 70, "Hold");
         Profile toggle = profile("Toggle profile", 71, "Toggle");
+        Vape.INSTANCE.mods.top.add(combat);
+        hold.getEnabledModuleStates().addProperty("Blocked combat", true);
         profiles.getProfiles().add(hold); profiles.getProfiles().add(toggle);
         profiles.setActiveProfile(hold);
+        check(!combat.isEnabled(), "saved profile cannot restore a prohibited combat module");
         check(look.isEnabled() && look.getBind().getBoundInputs().equals(Arrays.asList(70)),
                 "profile loads the original HUD module state and keyboard bind");
         check(!look.getBind().supportsActivationMode() && look.getBind().getActivationMode() == BindActivationMode.TOGGLE,

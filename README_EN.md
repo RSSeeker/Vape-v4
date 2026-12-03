@@ -88,12 +88,12 @@ These controls are implemented and covered by headless tests, but have not yet b
 - Manual CrystalAura no longer waits for a cycle delay before its first placement. Normal placements are still paced from the latest placement click or crystal attack, including after target loss or a toggle; Rapid fire retains its special same-tick path. Auto mode's explicit activation delay remains unchanged.
 - These paths have headless state-machine and synthetic bytecode tests only. Off-thread input and slot restoration still need live verification. A local attack event is not confirmation that a server accepted a hit or broke a shield; test against the actual game and server.
 
-**PvP input responsiveness**
+**Conservative automation restrictions (unreleased)**
 
-- Simple and Adaptive AimAssist no longer impose continuous-mode retarget holds. Adaptive samples on the render thread instead of a polling worker; Kiss is no longer offered in the mode selector. Held-click target locking and target/friend filters remain intact.
-- Synthetic combat clicks clear Minecraft's missed-swing input lockout when accepted, including tracked axe/mace clicks. This does not reset weapon recharge or change server combat rules.
-- Triggerbot and AutoMace offer **Ignore recharge** (off by default). Enable it to stop waiting for weapon recharge; early attacks can deal less damage. Configured Triggerbot mouse-over delay and module-specific CPS/extra-delay settings still apply.
-- AutoMace publishes the mace-follow-up phase before dispatching Stun Slam's synthetic request. Axe/mace completion, stale-target rejection, and slot restoration have headless coverage, not live server verification. A local axe attack does not prove that a shield was disabled.
+- Combat-category modules (including AimAssist, clickers, Triggerbot, AutoMace, HitSwap and ShieldBreaker) and modules marked as blatant automation cannot be enabled. The central activation guard also applies to saved profiles, binds, visibility bypasses and their submodules. Disabling still uses normal cleanup. Modules remain listed so old settings are not destroyed; this is not merely an off-by-default preset.
+- Removed **Ignore recharge** and reverted the recent automatic-click missed-swing lockout reset. Existing profile values cannot restore the removed option.
+- These restrictions do **not** make the client ban-safe or undetectable. Other features, including ESP, movement/inventory modifications and third-party scripts, may violate server rules. Scripts are not sandboxed. For account safety, use an unmodified client on servers that prohibit modifications.
+- Published V1.2 downloads are unchanged and do not contain these restrictions. Source/headless checks do not establish live server compatibility.
 
 **GUI loader**
 
