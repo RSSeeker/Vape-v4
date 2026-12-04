@@ -32,6 +32,12 @@ namespace {
 
 constexpr int kWidth = 824;
 constexpr int kHeight = 484;
+// The whole launcher is enlarged without touching the authored layout: the
+// window is created larger, while ImGui keeps the 824x484 logical canvas and
+// RenderDrawData stretches it to the frame buffer through DisplayFramebufferScale.
+constexpr float kWindowScale = 1.3f;
+constexpr int kWindowWidth = static_cast<int>(static_cast<float>(kWidth) * kWindowScale);
+constexpr int kWindowHeight = static_cast<int>(static_cast<float>(kHeight) * kWindowScale);
 constexpr float kTransitionSeconds = 0.45f;
 
 // ImGui packs colors as 0xAABBGGRR, not 0xAARRGGBB, so every literal goes
@@ -100,7 +106,7 @@ bool ControllerUi::createWindow(int showCommand) {
     glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-    glfw_ = glfwCreateWindow(kWidth, kHeight, "Vape v4", nullptr, nullptr);
+    glfw_ = glfwCreateWindow(kWindowWidth, kWindowHeight, "Vape v4", nullptr, nullptr);
     if (glfw_ == nullptr) return false;
     glfwMakeContextCurrent(glfw_);
     glfwSwapInterval(1);
@@ -141,10 +147,10 @@ bool ControllerUi::createWindow(int showCommand) {
     RECT workArea{};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &workArea, 0);
     const int windowX = workArea.left +
-        ((workArea.right - workArea.left) - kWidth) / 2;
+        ((workArea.right - workArea.left) - kWindowWidth) / 2;
     const int windowY = workArea.top +
-        ((workArea.bottom - workArea.top) - kHeight) / 2;
-    SetWindowPos(window_, nullptr, windowX, windowY, kWidth, kHeight,
+        ((workArea.bottom - workArea.top) - kWindowHeight) / 2;
+    SetWindowPos(window_, nullptr, windowX, windowY, kWindowWidth, kWindowHeight,
         SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     glfwShowWindow(glfw_);
     glfwFocusWindow(glfw_);
@@ -274,10 +280,18 @@ LRESULT ControllerUi::handleMessage(UINT message, WPARAM wParam,
         // must stay clickable by ImGui.
         POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
         ScreenToClient(window_, &point);
-        if (point.x >= 735 && point.x <= 797 && point.y >= 24 && point.y <= 48) {
+        RECT client{};
+        GetClientRect(window_, &client);
+        const float scaleX = client.right > 0
+            ? static_cast<float>(client.right) / static_cast<float>(kWidth) : 1.0f;
+        const float scaleY = client.bottom > 0
+            ? static_cast<float>(client.bottom) / static_cast<float>(kHeight) : 1.0f;
+        const float x = static_cast<float>(point.x) / scaleX;
+        const float y = static_cast<float>(point.y) / scaleY;
+        if (x >= 735.0f && x <= 797.0f && y >= 24.0f && y <= 48.0f) {
             return HTCLIENT;
         }
-        if (point.y >= 0 && point.y < 52) return HTCAPTION;
+        if (y >= 0.0f && y < 52.0f) return HTCAPTION;
         return HTCLIENT;
     }
     case WM_ERASEBKGND:
@@ -353,25 +367,14 @@ void ControllerUi::renderFrame() {
     applyDeveloperPageOverride();
     updateAnimation(delta);
 
+    // The layout is authored for the reference 824x484 canvas; the backend
+    // keeps that logical size and stretches it into the larger window.
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(static_cast<float>(kWidth),
+        static_cast<float>(kHeight));
     // ImGui_ImplGlfwGL2_NewFrame() already calls ImGui::NewFrame(); calling it a
     // second time reset the mouse-click edges and the hovered-window state.
     ImGui_ImplGlfwGL2_NewFrame();
-    // The layout is authored for the reference 824x484 canvas. On a scaled
-    // display the frame buffer is larger, so tell ImGui the logical size and
-    // the ratio: RenderDrawData derives the viewport from it and everything is
-    // scaled in one place.
-    ImGuiIO& io = ImGui::GetIO();
-    int frameWidth = kWidth;
-    int frameHeight = kHeight;
-    glfwGetFramebufferSize(glfw_, &frameWidth, &frameHeight);
-    const float scaleX = static_cast<float>(frameWidth) / static_cast<float>(kWidth);
-    const float scaleY = static_cast<float>(frameHeight) / static_cast<float>(kHeight);
-    io.DisplaySize = ImVec2(static_cast<float>(kWidth),
-        static_cast<float>(kHeight));
-    io.DisplayFramebufferScale = ImVec2(scaleX > 0.0f ? scaleX : 1.0f,
-        scaleY > 0.0f ? scaleY : 1.0f);
-    if (scaleX > 0.0f) io.MousePos.x /= scaleX;
-    if (scaleY > 0.0f) io.MousePos.y /= scaleY;
     mouseX_ = io.MousePos.x;
     mouseY_ = io.MousePos.y;
 
@@ -403,6 +406,11 @@ void ControllerUi::renderFrame() {
     ImGui::PopStyleColor();
 
     ImGui::Render();
+    int frameWidth = kWidth;
+    int frameHeight = kHeight;
+    glfwGetFramebufferSize(glfw_, &frameWidth, &frameHeight);
+    const float scaleX = static_cast<float>(frameWidth) / static_cast<float>(kWidth);
+    const float scaleY = static_cast<float>(frameHeight) / static_cast<float>(kHeight);
     glViewport(0, 0, frameWidth, frameHeight);
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
     glClear(GL_COLOR_BUFFER_BIT);

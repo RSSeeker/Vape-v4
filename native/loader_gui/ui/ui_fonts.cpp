@@ -236,9 +236,12 @@ bool BuildFonts(HINSTANCE instance, UiFonts& fonts) {
     stbtt_InitFont(&regularInfo, regular.data, 0);
     stbtt_InitFont(&semiboldInfo, semibold.data, 0);
 
+    // Rasterise glyphs at the launcher's display scale so the frame buffer
+    // stretch stays sharp; FontGlobalScale keeps the logical layout size.
+    constexpr float kFontSupersample = 1.3f;
     io.Fonts->Clear();
     for (int i = 0; i < 13; ++i) {
-        const int size = kSizes[i];
+        const int size = static_cast<int>(static_cast<float>(kSizes[i]) * kFontSupersample + 0.5f);
         const bool bold = kWeights[i];
         const FontResource& source = bold ? semibold : regular;
         ImFontConfig base;
@@ -261,6 +264,7 @@ bool BuildFonts(HINSTANCE instance, UiFonts& fonts) {
     }
     if (!io.Fonts->Build()) return false;
     state.built = true;
+    io.FontGlobalScale = 1.0f / kFontSupersample;
     io.FontDefault = fonts.regular[13];
     return true;
 }

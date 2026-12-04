@@ -290,7 +290,11 @@ unsigned CreateTexture(HINSTANCE instance, int resourceId, int* width,
                                 GL_LINEAR);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
-                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA,
+                // GDI+ PixelFormat32bppARGB hands back BGRA byte order, so
+                // upload the channel order it actually provides; using GL_RGBA
+                // here turned the logo accent from green into olive.
+                constexpr unsigned kGlBgra = 0x80E1u;
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, kGlBgra,
                              GL_UNSIGNED_BYTE, pixels.data());
                 glBindTexture(GL_TEXTURE_2D, 0);
                 if (width) *width = w;

@@ -162,7 +162,12 @@ extends SubModule<ESP> {
                     Color fillColor = fill
                             ? new Color(outline.getRed(), outline.getGreen(), outline.getBlue(), Math.max(18, alpha / 8))
                             : null;
-                    RenderUtil.u(minX, minY, minZ, width, height, depth, 0.1, outline, fillColor, cameraX, cameraY, cameraZ);
+                    if (this.parent.simpleHitbox.getEffectiveValue().booleanValue()) {
+                        this.parent.renderHitbox(entity, renderX, renderY, renderZ, cameraX, cameraY, cameraZ, outline, true,
+                                this.parent.simpleNormalHitbox.getEffectiveValue().booleanValue());
+                    } else {
+                        RenderUtil.u(minX, minY, minZ, width, height, depth, 0.1, outline, fillColor, cameraX, cameraY, cameraZ);
+                    }
                     ++drawn;
                 }
                 catch (Throwable throwable) {

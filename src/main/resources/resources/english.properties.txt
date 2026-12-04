@@ -2878,3 +2878,8 @@ autolungeswap.swap_back_delay=Swap back delay
 
 aimassist.always_run=Always run
 aimassist.always_run.tooltip=Keeps aiming while a screen such as the inventory or the pause menu is open
+
+esp.show_hitbox=Show Hitbox
+esp.show_hitbox.tooltip=Shows the current entity hitbox size.\n(HitBoxes expansion visible)\n(3D+ Only)
+esp.show_normal_hitbox=Show Normal Hitbox
+esp.show_normal_hitbox.tooltip=Shows the true entity hitbox size.\n(3D+ Only)

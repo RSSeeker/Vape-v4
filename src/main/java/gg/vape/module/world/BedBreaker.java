@@ -9,6 +9,7 @@ import gg.vape.event.impl.EventMotion;
 import gg.vape.event.impl.EventPostLocalPlayerTick;
 import gg.vape.event.impl.EventPreLocalPlayerTick;
 import gg.vape.event.impl.EventPreMotion;
+import gg.vape.event.impl.EventRender2D;
 import gg.vape.event.impl.EventRender3D;
 import gg.vape.event.impl.EventSendClickBlockToController;
 import gg.vape.module.Category;
@@ -79,6 +80,7 @@ extends Mod {
     private final ModeOption hypixelMode = new ModeOption("Hypixel");
     private final ModeValue mode;
     private final List<BedTargetRenderPosition> targets = new CopyOnWriteArrayList<BedTargetRenderPosition>();
+    private List<BedTargetRenderState> pendingIndicators;
     private final HashMap<BedTargetRenderPosition, BedTargetRenderState> renderStates = new HashMap();
 
     @Override
@@ -172,56 +174,106 @@ extends Mod {
             }
             activeRenderStates.add(renderState);
         }
+        if (GuiRenderPrimitives.d()) {
+            this.drawIndicators(activeRenderStates, true);
+            this.updateSelectedFromReticle(activeRenderStates);
+        } else {
+            // 1.8.9 的 GuiRenderPrimitives.Y()/D() 会把投影写成 HUD 正交矩阵且不还原，
+            // 在世界阶段画床框会破坏 ESP 等世界叠加物的投影。legacy 版本改为在 HUD 阶段绘制。
+            this.pendingIndicators = activeRenderStates;
+        }
+    }
+
+    private void drawIndicators(List<BedTargetRenderState> renderStates, boolean flushInWorldPass) {
         OpenGlBackendHolder.backend.pushMatrix();
         GuiRenderPrimitives.Y();
-        // 2D 批次默认在 HUD 阶段冲刷，会盖在原版 GUI 之上（物品栏/聊天框里也能看到床框）。
-        // 与 ESP2D 相同的做法：世界阶段就装好 HUD 用的正交矩阵并立即冲一次批次，
-        // 这样床框属于世界阶段，之后原版 GUI 会正常覆盖它。
-        boolean flushInWorldPass = GuiRenderPrimitives.d();
         RenderMatrix4f savedProjection = null;
         RenderMatrix4f savedView = null;
         RenderMatrixStack savedMatrixStack = null;
-        if (flushInWorldPass) {
-            savedProjection = BufferedGuiRenderPrimitives.projectionMatrix;
-            savedView = BufferedGuiRenderPrimitives.viewMatrix;
-            savedMatrixStack = BufferedGuiRenderPrimitives.matrixStack;
-            BufferedGuiRenderPrimitives.projectionMatrix = new RenderMatrix4f().setIdentity()
-                    .setOrthographic(0.0f, (float)Minecraft.J() / 2.0f, (float)Minecraft.h() / 2.0f, 0.0f, 21000.0f, -21000.0f);
-            BufferedGuiRenderPrimitives.viewMatrix = new RenderMatrix4f().setIdentity();
-            BufferedGuiRenderPrimitives.matrixStack = new RenderMatrixStack();
+        boolean innerPushed = false;
+        boolean renderUtilsBegan = false;
+        try {
+            if (flushInWorldPass) {
+                savedProjection = BufferedGuiRenderPrimitives.projectionMatrix;
+                savedView = BufferedGuiRenderPrimitives.viewMatrix;
+                savedMatrixStack = BufferedGuiRenderPrimitives.matrixStack;
+                BufferedGuiRenderPrimitives.projectionMatrix = new RenderMatrix4f().setIdentity()
+                        .setOrthographic(0.0f, (float)Minecraft.J() / 2.0f, (float)Minecraft.h() / 2.0f, 0.0f, 21000.0f, -21000.0f);
+                BufferedGuiRenderPrimitives.viewMatrix = new RenderMatrix4f().setIdentity();
+                BufferedGuiRenderPrimitives.matrixStack = new RenderMatrixStack();
+            }
+            try {
+                RenderUtils.g();
+                renderUtilsBegan = true;
+                OpenGlBackendHolder.backend.pushMatrix();
+                innerPushed = true;
+                OpenGlBackendHolder.backend.scale(0.5f, 0.5f, 0.5f);
+                RectData rectData = this.reticleRect();
+                for (BedTargetRenderState bedTargetRenderState : renderStates) {
+                    try {
+                        boolean selected = this.selectedTarget == bedTargetRenderState;
+                        float breakProgress = selected && this.lastProgressTarget == bedTargetRenderState
+                                ? Minecraft.playerController().c() : 0.0f;
+                        BedCoverTarget coverTarget = this.isHypixelMode() ? bedTargetRenderState.getCoverTarget() : null;
+                        bedTargetRenderState.renderIndicator(rectData, selected, breakProgress,
+                                coverTarget == null ? null : coverTarget.getToolStack());
+                    }
+                    catch (Throwable ignored) {
+                        // 单个床的渲染失败不能影响 GL 状态与其它模块
+                    }
+                }
+                if (flushInWorldPass) {
+                    RenderBatchManager.getInstance().flushGuiBatches(0.0f, false);
+                }
+            }
+            finally {
+                if (innerPushed) {
+                    OpenGlBackendHolder.backend.popMatrix();
+                }
+                if (renderUtilsBegan) {
+                    RenderUtils.f();
+                }
+            }
         }
-        RenderUtils.g();
-        OpenGlBackendHolder.backend.pushMatrix();
-        OpenGlBackendHolder.backend.scale(0.5f, 0.5f, 0.5f);
+        finally {
+            GuiRenderPrimitives.D();
+            if (flushInWorldPass) {
+                BufferedGuiRenderPrimitives.projectionMatrix = savedProjection;
+                BufferedGuiRenderPrimitives.viewMatrix = savedView;
+                BufferedGuiRenderPrimitives.matrixStack = savedMatrixStack;
+            }
+            OpenGlBackendHolder.backend.popMatrix();
+        }
+    }
+
+    private RectData reticleRect() {
         double reticleSize = 20.0;
-        RectData rectData = new RectData((double)(Minecraft.J() / 2) - reticleSize / 2.0, (double)(Minecraft.h() / 2) - reticleSize / 2.0, reticleSize, reticleSize);
-        for (BedTargetRenderState bedTargetRenderState : activeRenderStates) {
-            boolean selected = this.selectedTarget == bedTargetRenderState;
-            float breakProgress = selected && this.lastProgressTarget == bedTargetRenderState
-                    ? Minecraft.playerController().c() : 0.0f;
-            BedCoverTarget coverTarget = this.isHypixelMode() ? bedTargetRenderState.getCoverTarget() : null;
-            bedTargetRenderState.renderIndicator(rectData, selected, breakProgress,
-                    coverTarget == null ? null : coverTarget.getToolStack());
-        }
-        if (flushInWorldPass) {
-            RenderBatchManager.getInstance().flushGuiBatches(0.0f, false);
-        }
+        return new RectData((double)(Minecraft.J() / 2) - reticleSize / 2.0,
+                (double)(Minecraft.h() / 2) - reticleSize / 2.0, reticleSize, reticleSize);
+    }
+
+    private void updateSelectedFromReticle(List<BedTargetRenderState> renderStates) {
         BedTargetRenderState selectedState = null;
-        for (BedTargetRenderState candidateState : activeRenderStates) {
+        for (BedTargetRenderState candidateState : renderStates) {
             if (!candidateState.isInsideReticle()) continue;
             selectedState = candidateState;
         }
         this.selectedTarget = selectedState;
         this.lastProgressTarget = selectedState;
-        OpenGlBackendHolder.backend.popMatrix();
-        RenderUtils.f();
-        GuiRenderPrimitives.D();
-        if (flushInWorldPass) {
-            BufferedGuiRenderPrimitives.projectionMatrix = savedProjection;
-            BufferedGuiRenderPrimitives.viewMatrix = savedView;
-            BufferedGuiRenderPrimitives.matrixStack = savedMatrixStack;
+    }
+
+    @EventHandler
+    public void onRender2D(EventRender2D event) {
+        List<BedTargetRenderState> pending = this.pendingIndicators;
+        if (pending == null) {
+            return;
         }
-        OpenGlBackendHolder.backend.popMatrix();
+        this.pendingIndicators = null;
+        if (GuiRenderPrimitives.d()) {
+            return;
+        }
+        this.drawIndicators(pending, false);
+        this.updateSelectedFromReticle(pending);
     }
 
     @EventHandler

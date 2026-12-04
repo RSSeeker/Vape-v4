@@ -331,8 +331,14 @@ void ImGui_ImplGlfwGL2_NewFrame()
     int display_w, display_h;
     glfwGetWindowSize(g_Window, &w, &h);
     glfwGetFramebufferSize(g_Window, &display_w, &display_h);
-    io.DisplaySize = ImVec2((float)w, (float)h);
-    io.DisplayFramebufferScale = ImVec2(w > 0 ? ((float)display_w / w) : 0, h > 0 ? ((float)display_h / h) : 0);
+    // The host application may pre-set DisplaySize to render a fixed logical
+    // layout stretched into a larger window; keep that size in that case.
+    const bool customDisplaySize = io.DisplaySize.x > 0.0f && io.DisplaySize.y > 0.0f;
+    if (!customDisplaySize)
+        io.DisplaySize = ImVec2((float)w, (float)h);
+    io.DisplayFramebufferScale = ImVec2(
+        w > 0 ? ((float)display_w / io.DisplaySize.x) : 0,
+        h > 0 ? ((float)display_h / io.DisplaySize.y) : 0);
 
     // Setup time step
     double current_time =  glfwGetTime();
@@ -352,7 +358,14 @@ void ImGui_ImplGlfwGL2_NewFrame()
         {
             double mouse_x, mouse_y;
             glfwGetCursorPos(g_Window, &mouse_x, &mouse_y);
-            io.MousePos = ImVec2((float)mouse_x, (float)mouse_y);
+            if (customDisplaySize && w > 0 && h > 0) {
+                // Window coordinates -> logical layout coordinates.
+                io.MousePos = ImVec2(
+                    (float)mouse_x * io.DisplaySize.x / (float)w,
+                    (float)mouse_y * io.DisplaySize.y / (float)h);
+            } else {
+                io.MousePos = ImVec2((float)mouse_x, (float)mouse_y);
+            }
         }
     }
     else

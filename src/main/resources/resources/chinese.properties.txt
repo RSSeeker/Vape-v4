@@ -2894,3 +2894,8 @@ autolungeswap.swap_back_delay=切回延迟
 
 aimassist.always_run=始终运行
 aimassist.always_run.tooltip=打开背包或暂停菜单时仍然瞄准
+
+esp.show_hitbox=显示碰撞箱
+esp.show_hitbox.tooltip=显示当前实体的碰撞箱大小。\n（显示命中箱扩展）\n（仅 3D+ ）
+esp.show_normal_hitbox=显示正常碰撞箱
+esp.show_normal_hitbox.tooltip=显示真实的实体碰撞箱大小。\n（仅 3D+ ）

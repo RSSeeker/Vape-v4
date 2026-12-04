@@ -10,7 +10,10 @@ import gg.vape.module.render.esp.ESP2D;
 import gg.vape.module.render.esp.ESP3D;
 import gg.vape.module.render.esp.ESPOutline;
 import gg.vape.module.render.esp.ESPSkeleton;
+import gg.vape.module.blatant.HitBoxes;
 import gg.vape.module.render.esp.ESPSimple;
+import gg.vape.utils.render.RenderUtil;
+import gg.vape.wrapper.impl.AxisAlignedBB;
 import gg.vape.render.OffscreenRenderContext;
 import gg.vape.unmap.ModeOption;
 import gg.vape.utils.MutableColor;
@@ -60,6 +63,9 @@ extends Mod {
     public final BooleanValue simpleJitter;
     public final NumberValue simpleRange;
     public final NumberValue simpleMaxBoxes;
+    public final BooleanValue simpleHitbox;
+    public final BooleanValue simpleNormalHitbox;
+    private HitBoxes hitBoxes;
 
     public ESP() {
         super("ESP", -16711936, Category.RENDER, "Extra Sensory Perception\nRenders an ESP on players.");
@@ -80,6 +86,8 @@ extends Mod {
         this.simpleJitter = BooleanValue.create(this, "Alpha Jitter", true, "Slightly randomize alpha every frame to break pixel patterns.");
         this.simpleRange = NumberValue.create(this, "Range", "#", " blocks", 16.0, 128.0, 512.0);
         this.simpleMaxBoxes = NumberValue.create(this, "Max Boxes", "#", "", 16.0, 160.0, 512.0);
+        this.simpleHitbox = BooleanValue.create(this, "Show Hitbox", false, "Shows the current entity hitbox size.\n(HitBoxes expansion visible)\n(3D+ Only)");
+        this.simpleNormalHitbox = BooleanValue.create(this, "Show Normal Hitbox", false, "Shows the true entity hitbox size.\n(3D+ Only)");
         this.showInvisibles = BooleanValue.create(this, "Invisibles", false, "Show invisibles.");
         this.enemyOnly = BooleanValue.create(this, "Enemy Only", false, "Only render enemies.");
         this.priorityOnly = BooleanValue.create(this, "Priority Only", false, "Only shows the ESP box on friends/enemies.");
@@ -95,14 +103,51 @@ extends Mod {
         this.renderManager = Minecraft.D();
         this.mode = ForgeVersion.MC_1_17.d() ? ModeValue.create((Object)this, "Mode", this.threeDimensionalMode, this.threeDimensionalMode, this.twoDimensionalMode, this.simpleMode) : (ForgeVersion.MC_1_12_2.d() ? ModeValue.create((Object)this, "Mode", this.threeDimensionalMode, this.threeDimensionalMode, this.twoDimensionalMode, this.skeletonMode, this.simpleMode) : ModeValue.create((Object)this, "Mode", this.threeDimensionalMode, this.threeDimensionalMode, this.twoDimensionalMode, this.skeletonMode, this.outlineMode, this.simpleMode));
         this.showExpandedHitbox.addDependentValues(this.showNormalHitbox);
+        this.simpleHitbox.addDependentValues(this.simpleNormalHitbox);
         this.showBoundingBox.addDependentValues(this.priorityOnly);
         this.showName.addDependentValues(this.useDisplayName, this.showNameBackground);
         this.mode.whenEqualTo(this.twoDimensionalMode).applyTo(this.showBoundingBox, this.priorityOnly, this.healthBar, this.showName, this.useDisplayName, this.showNameBackground);
         this.mode.whenEqualTo(this.threeDimensionalMode).applyTo(this.showExpandedHitbox, this.showNormalHitbox);
-        this.mode.whenEqualTo(this.simpleMode).applyTo(this.players, this.passive, this.neutral, this.hostile, this.simpleFill, this.simpleJitter, this.simpleRange, this.simpleMaxBoxes, this.passiveColor, this.neutralColor, this.hostileColor);
-        this.addValue(this.mode, this.playerColor, this.showExpandedHitbox, this.showNormalHitbox, this.showBoundingBox, this.priorityOnly, this.healthBar, this.showName, this.useDisplayName, this.showNameBackground, this.showInvisibles, this.hideBots, this.players, this.passive, this.neutral, this.hostile, this.simpleFill, this.simpleJitter, this.simpleRange, this.simpleMaxBoxes, this.passiveColor, this.neutralColor, this.hostileColor);
+        this.mode.whenEqualTo(this.simpleMode).applyTo(this.players, this.passive, this.neutral, this.hostile, this.simpleFill, this.simpleJitter, this.simpleRange, this.simpleMaxBoxes, this.passiveColor, this.neutralColor, this.hostileColor, this.simpleHitbox, this.simpleNormalHitbox);
+        this.addValue(this.mode, this.playerColor, this.showExpandedHitbox, this.showNormalHitbox, this.showBoundingBox, this.priorityOnly, this.healthBar, this.showName, this.useDisplayName, this.showNameBackground, this.showInvisibles, this.hideBots, this.players, this.passive, this.neutral, this.hostile, this.simpleFill, this.simpleJitter, this.simpleRange, this.simpleMaxBoxes, this.passiveColor, this.neutralColor, this.hostileColor, this.simpleHitbox, this.simpleNormalHitbox);
     }
 
+
+    public void renderHitbox(Entity entity, double renderX, double renderY, double renderZ,
+                             double cameraX, double cameraY, double cameraZ, Color color,
+                             boolean showExpanded, boolean showNormal) {
+        if (entity == null || color == null) {
+            return;
+        }
+        if (this.hitBoxes == null) {
+            this.hitBoxes = Vape.INSTANCE.getModManager().getMod(HitBoxes.class);
+        }
+        AxisAlignedBB baseBounds = entity.R$src$Lgg_vape_wrapper_impl_AxisAlignedBB_$r19dfl();
+        if (baseBounds == null) {
+            return;
+        }
+        float expansion = entity.b() + (showExpanded && this.hitBoxes != null ? this.hitBoxes.getExpansionAmount() : 0.0f);
+        AxisAlignedBB expandedBounds = baseBounds.expand(expansion, expansion, expansion);
+        RenderUtil.u(renderX - (expandedBounds.getMinX() - expandedBounds.getMaxX()) / 2.0,
+                renderY + (expandedBounds.getMinY() - entity.N()),
+                renderZ - (expandedBounds.getMinZ() - expandedBounds.getMaxZ()) / 2.0,
+                expandedBounds.getMinZ() - expandedBounds.getMaxZ(),
+                expandedBounds.getMaxY() - expandedBounds.getMinY(),
+                expandedBounds.getMinX() - expandedBounds.getMaxX(),
+                0.1, color, null, cameraX, cameraY, cameraZ);
+        if (!showExpanded || !showNormal || this.hitBoxes == null || !(this.hitBoxes.getExpansionAmount() > 0.0f)) {
+            return;
+        }
+        AxisAlignedBB normalBounds = baseBounds.expand(entity.b(), entity.b(), entity.b());
+        Color inverseColor = new Color(255 - color.getRed(), 255 - color.getGreen(), 255 - color.getBlue(), 70);
+        RenderUtil.u(renderX - (normalBounds.getMinX() - normalBounds.getMaxX()) / 2.0,
+                renderY - (normalBounds.getMinY() - entity.N()),
+                renderZ - (normalBounds.getMinZ() - normalBounds.getMaxZ()) / 2.0,
+                normalBounds.getMinZ() - normalBounds.getMaxZ(),
+                normalBounds.getMaxY() - normalBounds.getMinY(),
+                normalBounds.getMinX() - normalBounds.getMaxX(),
+                0.1, inverseColor, null, cameraX, cameraY, cameraZ);
+    }
 
     public MutableColor resolveEntityColor(EntityPlayerSP viewer, Object entityHandle) {
         if (OffscreenRenderContext.isRenderingOffscreen()) {

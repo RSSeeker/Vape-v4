@@ -45,6 +45,7 @@ extends SubModule<ESP> {
 
     @EventHandler
     public void onRender2D(EventRender2D event) {
+        try {
         if (OffscreenRenderContext.isRenderingOffscreen()) {
             return;
         }
@@ -62,6 +63,9 @@ extends SubModule<ESP> {
         }
         this.drawPendingBounds(Minecraft.h());
         this.pendingBounds.clear();
+        } catch (Throwable throwable) {
+            // 1.8.9 的 activeRenderInfo 映射缺失时会抛 NPE，吞掉以免影响其它渲染模块
+        }
     }
 
     private void drawPendingBounds(float displayHeight) {
@@ -254,6 +258,7 @@ extends SubModule<ESP> {
 
     @EventHandler
     public void onRender3D(EventRender3D event) {
+        try {
         // Build the world projection here, once per frame, where the modelViewMatrix
         // is correctly set (or the 26.x camera path is available). onPreRenderLiving
         // runs per-entity with a null modelViewMatrix, which made updateProjectionMatrix
@@ -264,7 +269,11 @@ extends SubModule<ESP> {
         if (event.getWorld().isNull()) {
             return;
         }
-        LocalPlayerRotationUtil.updateProjectionMatrix(event.getTicks());
+        // 1.8.9/1.12.2 等 legacy 固定管线不走矩阵缓存，WChecked 直接用 NativeBridge 读 GL 矩阵；
+        // 此时 updateProjectionMatrix 会去碰 1.8.9 上没有的 activeRenderInfo 映射（NPE），跳过它。
+        if (GuiRenderPrimitives.d()) {
+            LocalPlayerRotationUtil.updateProjectionMatrix(event.getTicks());
+        }
         double cameraX = RenderManager.getInterpolatedRenderPosX();
         double cameraY = RenderManager.getInterpolatedRenderPosY();
         double cameraZ = RenderManager.getInterpolatedRenderPosZ();
@@ -328,6 +337,9 @@ extends SubModule<ESP> {
             BufferedGuiRenderPrimitives.viewMatrix = savedView;
             BufferedGuiRenderPrimitives.matrixStack = savedMatrixStack;
             this.pendingBounds.clear();
+        }
+        } catch (Throwable throwable) {
+            // 1.8.9 的 activeRenderInfo 映射缺失时会抛 NPE，吞掉以免影响其它渲染模块
         }
     }
 
