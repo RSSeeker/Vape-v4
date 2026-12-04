@@ -356,7 +356,7 @@ extends Mod {
         this.ringMode = new ModeOption("Ring");
         this.boxMode = new ModeOption("Box");
         this.renderType = ModeValue.create((Object)this, "Render type", this.ringMode, this.ringMode, this.boxMode);
-        this.perfectSwing = BooleanValue.create(this, "Perfect swing", false, "Only attacks when there is no attack cooldown\nAdditionally, only swings when hovering(trigger)");
+        this.perfectSwing = BooleanValue.create(this, "Cooldown attack", false, "Only attacks when there is no attack cooldown\nAdditionally, only swings when hovering(trigger)");
         this.shieldCheck = BooleanValue.create(this, "Shield check", false,
                 "Won't attack players blocking with shield\nUsing ShieldBreaker, HitSwap, or AutoMace will override this behavior");
         this.breakBlocksTimer = new TimerUtil();

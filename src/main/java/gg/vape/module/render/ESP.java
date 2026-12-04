@@ -10,12 +10,14 @@ import gg.vape.module.render.esp.ESP2D;
 import gg.vape.module.render.esp.ESP3D;
 import gg.vape.module.render.esp.ESPOutline;
 import gg.vape.module.render.esp.ESPSkeleton;
+import gg.vape.module.render.esp.ESPSimple;
 import gg.vape.render.OffscreenRenderContext;
 import gg.vape.unmap.ModeOption;
 import gg.vape.utils.MutableColor;
 import gg.vape.value.BooleanValue;
 import gg.vape.value.ColorValue;
 import gg.vape.value.ModeValue;
+import gg.vape.value.NumberValue;
 import gg.vape.wrapper.impl.Entity;
 import gg.vape.wrapper.impl.EntityLivingBase;
 import gg.vape.wrapper.impl.EntityPlayerSP;
@@ -28,7 +30,7 @@ public class ESP
 extends Mod {
     public final BooleanValue healthBar;
     private final ModeOption outlineMode;
-    private final BooleanValue showInvisibles;
+    public final BooleanValue showInvisibles;
     public final BooleanValue showNameBackground;
     public final BooleanValue enemyListOnly;
     public final BooleanValue enemyOnly;
@@ -46,6 +48,18 @@ extends Mod {
     public final BooleanValue showExpandedHitbox;
     public final BooleanValue showNormalHitbox;
     public final BooleanValue showBoundingBox;
+    public final ModeOption simpleMode = new ESPSimple(this, "3D+").getSelectionValue();
+    public final BooleanValue players;
+    public final BooleanValue passive;
+    public final BooleanValue neutral;
+    public final BooleanValue hostile;
+    public final ColorValue passiveColor;
+    public final ColorValue neutralColor;
+    public final ColorValue hostileColor;
+    public final BooleanValue simpleFill;
+    public final BooleanValue simpleJitter;
+    public final NumberValue simpleRange;
+    public final NumberValue simpleMaxBoxes;
 
     public ESP() {
         super("ESP", -16711936, Category.RENDER, "Extra Sensory Perception\nRenders an ESP on players.");
@@ -55,6 +69,17 @@ extends Mod {
         this.outlineMode = this.outlineRenderer.getSelectionValue();
         this.skeletonMode = new ESPSkeleton(this, "Skeleton").getSelectionValue();
         this.playerColor = ColorValue.create(this, "Player Color", new Color(-14368924));
+        this.players = BooleanValue.create(this, "Players", true, "Render players.");
+        this.passive = BooleanValue.create(this, "Passive", true, "Render passive mobs.");
+        this.neutral = BooleanValue.create(this, "Neutral", true, "Render neutral mobs.");
+        this.hostile = BooleanValue.create(this, "Hostile", true, "Render hostile mobs.");
+        this.passiveColor = ColorValue.create(this, "Passive Color", new Color(140, 225, 185));
+        this.neutralColor = ColorValue.create(this, "Neutral Color", new Color(255, 200, 105));
+        this.hostileColor = ColorValue.create(this, "Hostile Color", new Color(255, 55, 55));
+        this.simpleFill = BooleanValue.create(this, "Fill", true, "Fill the box with a translucent color.");
+        this.simpleJitter = BooleanValue.create(this, "Alpha Jitter", true, "Slightly randomize alpha every frame to break pixel patterns.");
+        this.simpleRange = NumberValue.create(this, "Range", "#", " blocks", 16.0, 128.0, 512.0);
+        this.simpleMaxBoxes = NumberValue.create(this, "Max Boxes", "#", "", 16.0, 160.0, 512.0);
         this.showInvisibles = BooleanValue.create(this, "Invisibles", false, "Show invisibles.");
         this.enemyOnly = BooleanValue.create(this, "Enemy Only", false, "Only render enemies.");
         this.priorityOnly = BooleanValue.create(this, "Priority Only", false, "Only shows the ESP box on friends/enemies.");
@@ -68,13 +93,14 @@ extends Mod {
         this.useDisplayName = BooleanValue.create(this, "Use Displayname", false, "Shows the tab list display name.");
         this.showNameBackground = BooleanValue.create(this, "Show Background", false, "Renders a box behind the text.");
         this.renderManager = Minecraft.D();
-        this.mode = ForgeVersion.MC_1_17.d() ? ModeValue.create((Object)this, "Mode", this.threeDimensionalMode, this.threeDimensionalMode, this.twoDimensionalMode) : (ForgeVersion.MC_1_12_2.d() ? ModeValue.create((Object)this, "Mode", this.threeDimensionalMode, this.threeDimensionalMode, this.twoDimensionalMode, this.skeletonMode) : ModeValue.create((Object)this, "Mode", this.threeDimensionalMode, this.threeDimensionalMode, this.twoDimensionalMode, this.skeletonMode, this.outlineMode));
+        this.mode = ForgeVersion.MC_1_17.d() ? ModeValue.create((Object)this, "Mode", this.threeDimensionalMode, this.threeDimensionalMode, this.twoDimensionalMode, this.simpleMode) : (ForgeVersion.MC_1_12_2.d() ? ModeValue.create((Object)this, "Mode", this.threeDimensionalMode, this.threeDimensionalMode, this.twoDimensionalMode, this.skeletonMode, this.simpleMode) : ModeValue.create((Object)this, "Mode", this.threeDimensionalMode, this.threeDimensionalMode, this.twoDimensionalMode, this.skeletonMode, this.outlineMode, this.simpleMode));
         this.showExpandedHitbox.addDependentValues(this.showNormalHitbox);
         this.showBoundingBox.addDependentValues(this.priorityOnly);
         this.showName.addDependentValues(this.useDisplayName, this.showNameBackground);
         this.mode.whenEqualTo(this.twoDimensionalMode).applyTo(this.showBoundingBox, this.priorityOnly, this.healthBar, this.showName, this.useDisplayName, this.showNameBackground);
         this.mode.whenEqualTo(this.threeDimensionalMode).applyTo(this.showExpandedHitbox, this.showNormalHitbox);
-        this.addValue(this.playerColor, this.mode, this.showExpandedHitbox, this.showNormalHitbox, this.showBoundingBox, this.priorityOnly, this.healthBar, this.showName, this.useDisplayName, this.showNameBackground, this.showInvisibles, this.hideBots);
+        this.mode.whenEqualTo(this.simpleMode).applyTo(this.players, this.passive, this.neutral, this.hostile, this.simpleFill, this.simpleJitter, this.simpleRange, this.simpleMaxBoxes, this.passiveColor, this.neutralColor, this.hostileColor);
+        this.addValue(this.mode, this.playerColor, this.showExpandedHitbox, this.showNormalHitbox, this.showBoundingBox, this.priorityOnly, this.healthBar, this.showName, this.useDisplayName, this.showNameBackground, this.showInvisibles, this.hideBots, this.players, this.passive, this.neutral, this.hostile, this.simpleFill, this.simpleJitter, this.simpleRange, this.simpleMaxBoxes, this.passiveColor, this.neutralColor, this.hostileColor);
     }
 
 

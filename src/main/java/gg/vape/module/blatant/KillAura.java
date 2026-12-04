@@ -7,6 +7,8 @@ import gg.vape.event.EventPriority;
 import gg.vape.event.impl.EventPrePlayerTick;
 import gg.vape.event.impl.EventRender3D;
 import gg.vape.mapping.MappedClasses;
+import gg.vape.notification.NotificationText;
+import gg.vape.notification.NotificationType;
 import gg.vape.module.Category;
 import gg.vape.module.Mod;
 import gg.vape.unmap.ModeOption;
@@ -58,7 +60,7 @@ extends Mod {
     public final NumberValue maxTargets;
     public final ModeOption armorMode;
     private final ColorValue attackColor;
-    public final BooleanValue perfectSwing;
+    public final BooleanValue cooldownAttack;
     public final RandomClickDelayValue attackRate;
     public final ModeOption healthMode;
     private static final long MODULE_ID = 3138688411160482102L;
@@ -277,9 +279,25 @@ extends Mod {
 
     public boolean isAttackReady() {
         EntityPlayerSP player = Minecraft.thePlayer();
-        return ForgeVersion.MC_1_8_9.Y() && this.perfectSwing.getEffectiveValue()
-                ? player.getCooledAttackStrength(0.5f) == 1.0f
-                : this.attackRate.hasClickDelayElapsed();
+        if (this.cooldownAttack.getEffectiveValue()) {
+            if (ForgeVersion.MC_1_8_9.Y()) {
+                return player.getCooledAttackStrength(0.5f) == 1.0f;
+            }
+            // 1.8.9 has no attack cooldown: switch the option off and tell the user.
+            this.cooldownAttack.setValue(false);
+            this.notifyCooldownUnavailable();
+        }
+        return this.attackRate.hasClickDelayElapsed();
+    }
+
+    private void notifyCooldownUnavailable() {
+        if (Vape.INSTANCE.getNotificationManager() == null) {
+            return;
+        }
+        Vape.INSTANCE.getNotificationManager().show(
+                NotificationText.localize("Cooldown attack"),
+                NotificationText.localize("This option needs an attack cooldown; 1.8.9 has none, so it was disabled."),
+                NotificationType.WARNING, 3000L);
     }
 
     public boolean canAttackTarget(EntityPlayerSP player, EntityLivingBase target) {
@@ -316,7 +334,8 @@ extends Mod {
         this.showTarget = BooleanValue.create(this, "Show target", false);
         this.limitToItems = BooleanValue.create(this, "Limit to items", false, "Killaura functions only while holding selected items");
         this.guiCheck = BooleanValue.create(this, "GUI check", true, "Does not attack when inside of a GUI.");
-        this.perfectSwing = BooleanValue.create(this, "Perfect swing", false, "Attacks perfectly on 1.9+ combat servers.\n(1.12.2 Only)");
+        this.cooldownAttack = BooleanValue.create(this, "Cooldown attack", false,
+                "Only attacks when the attack cooldown is fully recovered.\n1.8.9 has no attack cooldown, so the option is disabled there.");
         this.attackRate = RandomClickDelayValue.create(this, "Attacks per Second", "#.#", "", 1.0, 6.0, 13.0, 20.0);
         this.maxAngle = NumberValue.create((Object)this, "Max angle", "#", "", 1.0, 90.0, 360.0, 5.0);
         this.maxTargets = NumberValue.create((Object)this, "Max targets", "#", "", 1.0, 1.0, 6.0, 1.0);
@@ -332,7 +351,7 @@ extends Mod {
         this.targetMode = ModeValue.create((Object)this, "Target Mode", "How Killaura should prioritize targets.\nArmor/Threat will default to Distance for non player targets.", (ModeSelection)this.distanceMode, this.distanceMode, this.yawMode, this.armorMode, this.threatMode, this.healthMode);
         this.addValue(this.targetFilter, this.attackRate, this.swingRange, this.attackRange,
                 this.maxAngle, this.maxTargets, this.targetMode);
-        this.U(this.perfectSwing, ForgeVersion.MC_1_8_9.N());
+        this.U(this.cooldownAttack, ForgeVersion.MC_1_8_9.n());
         this.showTarget.addDependentValues(this.targetColor, this.attackColor);
         this.addValue(new Value[]{this.disableOnDeath, this.requireMouseDown, this.guiCheck,
                 this.showTarget, this.targetColor, this.attackColor,

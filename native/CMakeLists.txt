@@ -75,11 +75,26 @@ target_link_libraries(Vape421Native PRIVATE user32 ws2_32)
 # add_executable(); a CMake 4.3 VS-generator quirk misclassifies .cpp sources
 # that share a target with configure_file()-generated .rc sources as <None>.
 set(VAPE421_LOADER_GUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/loader_gui")
+# The loader UI is drawn with an embedded Dear ImGui 1.61 build and a vendored
+# GLFW 3.2 so the window can use per-pixel DWM alpha like the reference design.
+set(VAPE421_IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
+set(VAPE421_GLFW_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/glfw")
+if(NOT TARGET glfw)
+    add_subdirectory("${VAPE421_GLFW_DIR}"
+            "${CMAKE_CURRENT_BINARY_DIR}/glfw"
+            EXCLUDE_FROM_ALL)
+endif()
 file(GLOB VAPE421_LOADER_GUI_SOURCES
         CONFIGURE_DEPENDS
         "${VAPE421_LOADER_GUI_DIR}/*.cpp"
         "${VAPE421_LOADER_GUI_DIR}/*.h"
+        "${VAPE421_LOADER_GUI_DIR}/ui/*.cpp"
+        "${VAPE421_LOADER_GUI_DIR}/ui/*.h"
 )
+list(APPEND VAPE421_LOADER_GUI_SOURCES
+        "${VAPE421_IMGUI_DIR}/imgui.cpp"
+        "${VAPE421_IMGUI_DIR}/imgui_draw.cpp"
+        "${VAPE421_IMGUI_DIR}/examples/opengl2_example/imgui_impl_glfw_gl2.cpp")
 add_executable(Vape421LoaderGui WIN32
         ${VAPE421_LOADER_GUI_SOURCES}
         "${CMAKE_CURRENT_SOURCE_DIR}/injector.c"
@@ -99,8 +114,17 @@ target_link_libraries(Vape421LoaderGui PRIVATE
         shell32
         shlwapi
         ws2_32
+        glfw
+        opengl32
+        dwmapi
+        imm32
 )
-target_include_directories(Vape421LoaderGui PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/loader_gui" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(Vape421LoaderGui PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/loader_gui"
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${VAPE421_IMGUI_DIR}"
+        "${VAPE421_IMGUI_DIR}/examples/opengl2_example"
+        "${VAPE421_GLFW_DIR}/include")
 
 # Embed Vape421Native.dll into the GUI loader for single-file operation.
 # The loader extracts resource 422 (RCDATA) to a temp file when no DLL sits

@@ -136,20 +136,6 @@ void captureWindowTitles(std::vector<MinecraftProcess>& candidates) {
 
 std::wstring executableDirectory();
 
-// Diagnostic trail for the automatic-injection watchdog. Kept next to the
-// preferences so a user report can include it when auto injection misbehaves.
-void appendAutoInjectLog(const std::wstring& line) {
-    const std::wstring directory = executableDirectory() + L"\\.vapeclient\\";
-    CreateDirectoryW(directory.c_str(), nullptr);
-    SYSTEMTIME now{};
-    GetLocalTime(&now);
-    wchar_t stamp[40]{};
-    swprintf_s(stamp, L"[%02u:%02u:%02u.%03u] ",
-        now.wHour, now.wMinute, now.wSecond, now.wMilliseconds);
-    std::wofstream output(directory + L"auto-inject.log", std::ios::app);
-    output << stamp << line << L"\r\n";
-}
-
 // True when a Java process already hosts a visible Minecraft window. Java-based
 // launchers (HMCL, PCL in Java mode, ...) also run as javaw.exe, so counting
 // Java processes alone would wrongly suppress automatic injection at startup.
@@ -319,231 +305,8 @@ ControllerModel::ControllerModel() {
     // Skip the login page: authenticate against the local loopback Service
     // with an anonymous username and go straight to Minecraft selection.
     autoLoginToService();
-    initializeAutoInject();
 }
 
-void ControllerModel::initializeAutoInject() {
-    const std::wstring setting = cacheDirectory() + L"auto.preference";
-    std::wifstream input(setting);
-    // 默认关闭：没有偏好文件时不再自动注入任何游戏，用户需在加载器里手动打开
-    // “自动注入”开关（或直接选一个进程点击注入）。
-    int enabled = 0;
-    if (input >> enabled) {
-        autoInjectEnabled_ = enabled != 0;
-    }
-    autoInjectArmed_ = false;
-    autoInjectDone_ = false;
-    autoInjectTarget_ = 0;
-    autoInjectAttempts_ = 0;
-    autoInjectIgnoreIds_.clear();
-    if (!autoInjectEnabled_) {
-        appendAutoInjectLog(L"auto inject disabled by preference");
-        return;
-    }
-    // Always arm while the switch is on. Java processes that already exist are
-    // frozen and never injected behind the user's back, but the watchdog keeps
-    // running so every game started afterwards is injected automatically.
-    const std::size_t javaProcesses = countJavaProcesses();
-    const bool minecraftRunning = hasRunningMinecraftGame();
-    {
-        std::wostringstream line;
-        line << L"init java=" << javaProcesses << L" minecraftWindow="
-             << (minecraftRunning ? 1 : 0);
-        appendAutoInjectLog(line.str());
-    }
-    autoInjectIgnoreIds_ = listJavaProcessIds();
-    autoInjectArmed_ = true;
-    autoInjectArmedAt_ = std::chrono::steady_clock::now();
-    setStatus(ls(Ls::AutoInjectWaiting));
-    appendAutoInjectLog(L"armed: waiting for a newly started game");
-}
-
-std::vector<std::uint32_t> ControllerModel::listJavaProcessIds() {
-    std::vector<std::uint32_t> pids;
-    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) {
-        return pids;
-    }
-    PROCESSENTRY32W entry{sizeof(entry)};
-    if (Process32FirstW(snapshot, &entry)) {
-        do {
-            if (_wcsicmp(entry.szExeFile, L"java.exe") == 0 ||
-                    _wcsicmp(entry.szExeFile, L"javaw.exe") == 0) {
-                pids.push_back(entry.th32ProcessID);
-            }
-        } while (Process32NextW(snapshot, &entry));
-    }
-    CloseHandle(snapshot);
-    return pids;
-}
-
-std::size_t ControllerModel::countJavaProcesses() {
-    return listJavaProcessIds().size();
-}
-
-bool ControllerModel::autoInjectEnabled() const { return autoInjectEnabled_; }
-
-bool ControllerModel::autoInjectArmed() const { return autoInjectArmed_; }
-
-void ControllerModel::setAutoInjectEnabled(bool enabled) {
-    if (autoInjectEnabled_ == enabled) {
-        return;
-    }
-    autoInjectEnabled_ = enabled;
-    persistAutoInjectPreference(enabled);
-    appendAutoInjectLog(enabled ? L"preference enabled" : L"preference disabled");
-    if (!enabled) {
-        autoInjectArmed_ = false;
-        autoInjectDone_ = false;
-        autoInjectTarget_ = 0;
-        autoInjectAttempts_ = 0;
-        autoInjectIgnoreIds_.clear();
-        return;
-    }
-    // Enabling at runtime always arms the watchdog. Sessions that are already
-    // alive are frozen: they are not injected automatically, but every game
-    // started afterwards is.
-    autoInjectIgnoreIds_ = listJavaProcessIds();
-    autoInjectArmed_ = true;
-    autoInjectDone_ = false;
-    autoInjectTarget_ = 0;
-    autoInjectAttempts_ = 0;
-    autoInjectArmedAt_ = std::chrono::steady_clock::now();
-    setStatus(ls(Ls::AutoInjectWaiting));
-    appendAutoInjectLog(L"armed at runtime: waiting for a newly started game");
-}
-
-void ControllerModel::persistAutoInjectPreference(bool enabled) {
-    const auto directory = cacheDirectory();
-    if (CreateDirectoryW(directory.c_str(), nullptr) ||
-            GetLastError() == ERROR_ALREADY_EXISTS) {
-        const std::wstring clientRoot = executableDirectory() + L"\\.vapeclient";
-        const DWORD attributes = GetFileAttributesW(clientRoot.c_str());
-        if (attributes != INVALID_FILE_ATTRIBUTES &&
-                (attributes & FILE_ATTRIBUTE_HIDDEN) == 0) {
-            SetFileAttributesW(clientRoot.c_str(),
-                attributes | FILE_ATTRIBUTE_HIDDEN);
-        }
-    }
-    std::wofstream output(directory + L"auto.preference", std::ios::trunc);
-    output << (enabled ? 1 : 0);
-}
-
-void ControllerModel::tickAutoInject() {
-    if (!autoInjectArmed_ || autoInjectDone_) {
-        return;
-    }
-    const ControllerPage currentPage = page();
-    if (currentPage != ControllerPage::MinecraftSelection) {
-        return;
-    }
-    const auto now = std::chrono::steady_clock::now();
-    if (lastAutoInjectTick_.time_since_epoch().count() != 0 &&
-            now - lastAutoInjectTick_ < std::chrono::seconds(1)) {
-        return;
-    }
-    lastAutoInjectTick_ = now;
-
-    std::uint32_t target = 0;
-    std::wstring targetTitle;
-    for (const auto& process : minecraftProcesses()) {
-        if (process.alreadyInjected) {
-            continue;
-        }
-        // Skip sessions that were already alive when the watchdog armed.
-        if (std::find(autoInjectIgnoreIds_.begin(), autoInjectIgnoreIds_.end(),
-                process.pid) != autoInjectIgnoreIds_.end()) {
-            continue;
-        }
-        target = process.pid;
-        targetTitle = process.title;
-        break;
-    }
-    if (target == 0) {
-        resetAutoInjectTarget();
-        return;
-    }
-    if (autoInjectTarget_ != target) {
-        autoInjectTarget_ = target;
-        autoInjectAttempts_ = 0;
-        autoInjectArmedAt_ = now;
-        std::wostringstream line;
-        line << L"target pid=" << target << L" title=" << targetTitle;
-        appendAutoInjectLog(line.str());
-        return;
-    }
-    // Give the JVM a moment to finish booting: injecting the instant the window
-    // exists reliably hits "jvm.dll never appeared" (code 2). The retry loop
-    // covers the cases where one second is still too early.
-    if (autoInjectAttempts_ == 0 &&
-            now - autoInjectArmedAt_ < std::chrono::seconds(1)) {
-        return;
-    }
-    if (autoInjectAttempts_ > 0 &&
-            now - lastAutoInjectAttempt_ < std::chrono::seconds(3)) {
-        return;
-    }
-    if (autoInjectAttempts_ >= 12) {
-        // Keep the watchdog alive: remember this session as failed so the next
-        // game started while the switch is on still gets injected.
-        if (std::find(autoInjectIgnoreIds_.begin(), autoInjectIgnoreIds_.end(),
-                autoInjectTarget_) == autoInjectIgnoreIds_.end()) {
-            autoInjectIgnoreIds_.push_back(autoInjectTarget_);
-        }
-        {
-            std::wostringstream line;
-            line << L"giving up on pid=" << autoInjectTarget_
-                 << L" after 12 attempts";
-            appendAutoInjectLog(line.str());
-        }
-        setStatus(ls(Ls::AutoInjectFailed));
-        resetAutoInjectTarget();
-        return;
-    }
-    lastAutoInjectAttempt_ = now;
-    ++autoInjectAttempts_;
-    {
-        std::wostringstream line;
-        line << L"attempt " << autoInjectAttempts_ << L" pid=" << autoInjectTarget_;
-        appendAutoInjectLog(line.str());
-    }
-    if (startInjection(autoInjectTarget_, false)) {
-        // Injection has started: stop the watchdog so later game sessions are
-        // not touched. A manual selection is still available if needed.
-        resetAutoInjectTarget();
-        autoInjectArmed_ = false;
-        autoInjectDone_ = true;
-        autoInjectIgnoreIds_.clear();
-        appendAutoInjectLog(L"injection started; auto inject stopped");
-    } else {
-        {
-            std::lock_guard lock(mutex_);
-            std::wostringstream line;
-            line << L"attempt failed: " << autoInjectError_;
-            appendAutoInjectLog(line.str());
-        }
-        if (autoInjectAttempts_ >= 12) {
-            if (std::find(autoInjectIgnoreIds_.begin(), autoInjectIgnoreIds_.end(),
-                    autoInjectTarget_) == autoInjectIgnoreIds_.end()) {
-                autoInjectIgnoreIds_.push_back(autoInjectTarget_);
-            }
-            {
-                std::wostringstream line;
-                line << L"giving up on pid=" << autoInjectTarget_
-                     << L" after 12 attempts";
-                appendAutoInjectLog(line.str());
-            }
-            setStatus(ls(Ls::AutoInjectFailed));
-            resetAutoInjectTarget();
-        }
-    }
-}
-
-void ControllerModel::resetAutoInjectTarget() {
-    autoInjectTarget_ = 0;
-    autoInjectAttempts_ = 0;
-    autoInjectArmedAt_ = std::chrono::steady_clock::now();
-}
 
 ControllerModel::~ControllerModel() {
     if (injectionThread_.joinable()) {
@@ -653,7 +416,7 @@ void ControllerModel::refreshMinecraftProcesses() {
 }
 
 bool ControllerModel::injectMinecraft(std::uint32_t processId, bool reportFailure) {
-    autoInjectError_.clear();
+    lastInjectionError_.clear();
     std::string token;
     std::string serviceHttpBase;
     {
@@ -665,7 +428,7 @@ bool ControllerModel::injectMinecraft(std::uint32_t processId, bool reportFailur
     // (Minecraft not running yet). Re-authenticate lazily so the token handed
     // to the injected DLL is always valid.
     if (token.empty() && !loginToService()) {
-        autoInjectError_ = L"service login failed";
+        lastInjectionError_ = L"service login failed";
         if (reportFailure) {
             setStatus(ls(Ls::CannotLoginStartMinecraft));
             setPage(ControllerPage::Error);
@@ -676,7 +439,7 @@ bool ControllerModel::injectMinecraft(std::uint32_t processId, bool reportFailur
         std::lock_guard lock(mutex_);
         token = accessToken_;
         if (token.empty()) {
-            autoInjectError_ = L"service token is empty";
+            lastInjectionError_ = L"service token is empty";
             if (reportFailure) {
                 setStatus(ls(Ls::CannotLoginStartMinecraft));
                 setPage(ControllerPage::Error);
@@ -685,7 +448,7 @@ bool ControllerModel::injectMinecraft(std::uint32_t processId, bool reportFailur
         }
     }
     if (!service_.start(token, cachePreference_, true)) {
-        autoInjectError_ = L"control socket start failed";
+        lastInjectionError_ = L"control socket start failed";
         if (reportFailure) {
             setStatus(ls(Ls::CannotCreateControlSocket));
             setPage(ControllerPage::Error);
@@ -696,7 +459,7 @@ bool ControllerModel::injectMinecraft(std::uint32_t processId, bool reportFailur
     // Always use the embedded DLL resource; never load an external copy.
     std::wstring dllPath;
     if (!materializeEmbeddedDll(processId, dllPath)) {
-        autoInjectError_ = L"extract native dll failed";
+        lastInjectionError_ = L"extract native dll failed";
         if (reportFailure) {
             setStatus(ls(Ls::CannotExtractNativeDll));
             setPage(ControllerPage::Error);
@@ -709,7 +472,7 @@ bool ControllerModel::injectMinecraft(std::uint32_t processId, bool reportFailur
     if (!InjectionCoordinator::injectProductDll(processId, dllPath, service_.port(),
             serviceHttpBase, error)) {
         service_.stop();
-        autoInjectError_ = error.empty() ? std::wstring(ls(Ls::InjectNativeDllFailed))
+        lastInjectionError_ = error.empty() ? std::wstring(ls(Ls::InjectNativeDllFailed))
                                          : error;
         if (reportFailure) {
             setStatus(error.empty() ? ls(Ls::InjectNativeDllFailed) : error);
@@ -879,9 +642,8 @@ bool ControllerModel::cachePreference() const { return cachePreference_; }
 void ControllerModel::tick() {
     const auto now = std::chrono::steady_clock::now();
     const auto currentPage = page();
-    // The auto-inject watchdog only runs while the main selection page is
-    // visible: as soon as injection starts (loading/error page) polling stops,
-    // whether the last attempt succeeded or failed.
+    // The process list is polled only while the main selection page is
+    // visible; as soon as injection starts (loading/error page) polling stops.
     if (currentPage == ControllerPage::MinecraftSelection) {
         bool refresh = false;
         {
@@ -890,7 +652,6 @@ void ControllerModel::tick() {
                 now - lastMinecraftRefresh_ >= std::chrono::seconds(1);
         }
         if (refresh) refreshMinecraftProcesses();
-        tickAutoInject();
         return;
     }
     if (currentPage != ControllerPage::Loading) return;
@@ -913,11 +674,10 @@ void ControllerModel::tick() {
         std::wstring message = raw.empty() ? std::wstring(ls(Ls::NativeConnectionClosed)) : raw;
         const Ls friendly = friendlyNativeFailure(detail);
         if (friendly != Ls::Count) {
-            // Raw technical line first (kept for support reports), then the
-            // localized explanation below it.
-            message = raw.empty()
-                ? std::wstring(ls(friendly))
-                : raw + L"\r\n" + ls(friendly);
+            // The UI shows only the localized explanation; the raw technical
+            // line (with the exit code) is kept for the copy button and the
+            // grey detail line below the buttons.
+            message = std::wstring(ls(friendly));
         }
         {
             std::lock_guard lock(mutex_);

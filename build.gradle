@@ -15,7 +15,7 @@ plugins {
 }
 
 group = 'gg.vape.recovery'
-version = '4.21.63'
+version = '4.21.64'
 
 java {
     toolchain {
